@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Écran de jeu</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/host.css">
+</head>
+<body class="host">
+  <header class="host-bar">
+    <a class="host-back" href="/admin">Tableau de bord</a>
+    <span id="h-title" class="host-title"></span>
+    <span id="h-progress" class="num"></span>
+    <span id="h-connected" class="num"></span>
+    <button class="btn small ghost-light" id="fullscreen" type="button">Plein écran</button>
+    <button class="btn small ghost-light" id="end" type="button">Terminer la partie</button>
+  </header>
+  <main id="screen" class="screen" aria-live="polite"></main>
+  <footer class="host-foot">
+    <span id="hint" class="muted-light"></span>
+    <button class="btn big" id="next" type="button"></button>
+  </footer>
+  <script type="module" src="/js/host.js"></script>
+</body>
+</html>

@@ -1,0 +1,30 @@
+{
+  "name": "quiz-maker",
+  "version": "1.0.0",
+  "description": "Quiz en direct : les joueurs rejoignent par QR code ou code, l’animateur suit tout en temps réel.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "test": "node --test test/*.test.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/RAYAXss/quiz-maker.git"
+  },
+  "bugs": {
+    "url": "https://github.com/RAYAXss/quiz-maker/issues"
+  },
+  "homepage": "https://github.com/RAYAXss/quiz-maker#readme",
+  "dependencies": {
+    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
+    "@fontsource/atkinson-hyperlegible": "^5.3.1",
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=18"
+  }
+}
