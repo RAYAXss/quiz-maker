@@ -135,3 +135,49 @@ export function poll(fn, interval = 1000, { onError } = {}) {
     now: run,
   };
 }
+
+/**
+ * Shrink an element's font size until its content fits its box (long questions and answers).
+ * `max` and `min` are in px. Re-fits when the box is resized.
+ */
+export function fitText(el, { max, min = 12, box = el } = {}) {
+  const fit = () => {
+    let lo = min;
+    let hi = max;
+    el.style.fontSize = `${hi}px`;
+    if (box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1) return;
+    while (hi - lo > 0.5) {
+      const mid = (lo + hi) / 2;
+      el.style.fontSize = `${mid}px`;
+      if (box.scrollHeight <= box.clientHeight + 1 && box.scrollWidth <= box.clientWidth + 1) lo = mid;
+      else hi = mid;
+    }
+    el.style.fontSize = `${lo}px`;
+  };
+  fit();
+  document.fonts?.ready.then(fit);
+  if ('ResizeObserver' in window) {
+    let w = box.clientWidth;
+    let hgt = box.clientHeight;
+    new ResizeObserver(() => {
+      if (box.clientWidth !== w || box.clientHeight !== hgt) {
+        w = box.clientWidth;
+        hgt = box.clientHeight;
+        fit();
+      }
+    }).observe(box);
+  }
+}
+
+/** Size tier for a text, so long questions and answers get a smaller type instead of overflowing. */
+export function lengthClass(text, long, xlong) {
+  const n = [...(text || '')].length;
+  return n > xlong ? 'xlong' : n > long ? 'long' : '';
+}
+
+/** Contained image over a blurred copy of itself: shows the whole picture without empty bars. */
+export function mediaFrame(url, alt = '') {
+  const frame = h('figure.media', h('img', { src: url, alt, decoding: 'async' }));
+  frame.style.setProperty('--img', `url("${url}")`);
+  return frame;
+}

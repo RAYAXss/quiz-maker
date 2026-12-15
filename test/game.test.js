@@ -243,3 +243,40 @@ test('the time limit closes the question for phones that only poll', async () =>
   assert.equal(after.state, 'reveal');
   assert.equal(after.result.correctIndex, 1);
 });
+
+const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+
+test('question images: upload, validation, cleanup and public state', async () => {
+  const { kv, store, games } = setup();
+  await assert.rejects(store.saveImage('data:text/html;base64,PGI+'), /Format/);
+  await assert.rejects(store.saveImage(`data:image/png;base64,${'A'.repeat(700 * 1024)}`), /450 Ko/);
+
+  const { id, url } = await store.saveImage(PNG_1PX);
+  assert.equal(url, `/api/images/${id}`);
+  const img = await store.getImage(id);
+  assert.equal(img.type, 'image/png');
+  assert.equal(img.body[1], 0x50); // "P" of the PNG signature
+  assert.equal(await store.getImage('../etc/passwd'), null);
+  const ttl = async () => (await kv.exec([['TTL', `img:${id}`]]))[0];
+  assert.ok((await ttl()) > 0, 'an upload not yet saved in a quiz expires');
+
+  const withImage = { ...QUIZ, questions: [{ ...QUIZ.questions[0], image: id }, { ...QUIZ.questions[1], image: 'not-an-id' }] };
+  const quiz = await store.saveQuiz(null, withImage);
+  assert.equal(quiz.questions[0].image, id);
+  assert.equal(quiz.questions[1].image, null, 'unknown image ids are dropped');
+  assert.equal(await ttl(), -1, 'a saved quiz keeps its image');
+
+  const game = await games.create(quiz);
+  const p = (await games.join(game.pin, 'Ada')).player;
+  await games.advance(game.pin, { expectStep: 0 });
+  const view = await games.playerView(game.pin, p.id, p.token, {});
+  assert.equal(view.question.image, url);
+  assert.equal(view.question.correct, undefined);
+
+  // Another quiz uses the same image: removing it from the first one keeps it.
+  const other = await store.saveQuiz(null, withImage);
+  await store.saveQuiz(quiz.id, QUIZ);
+  assert.equal(await ttl(), -1);
+  await store.deleteQuiz(other.id);
+  assert.ok((await ttl()) > 0, 'an image no quiz uses any more expires');
+});

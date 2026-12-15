@@ -182,9 +182,37 @@
 .answer:active { transform: scale(0.97); }
 .answer:disabled { opacity: 0.3; cursor: default; }
 .answer.picked { opacity: 1; filter: drop-shadow(0 0 12px var(--opt)); }
-.answer-text { overflow-wrap: anywhere; }
+.answer-text { overflow-wrap: anywhere; hyphens: auto; }
+.answer-text.long { font-size: 0.88em; line-height: 1.25; }
+.answer-text.xlong { font-size: 0.78em; line-height: 1.28; }
+
+/* Long answers: one per row, letter on the left, the text gets the full width. */
+.answers.list { grid-template-columns: 1fr; grid-auto-rows: auto; flex: none; }
+.answers.list .answer {
+  flex-direction: row;
+  align-items: center;
+  justify-content: flex-start;
+  min-height: 64px;
+  padding: 0.8rem 1rem;
+  font-size: var(--step-0);
+  line-height: 1.3;
+}
+.answers.list .answer:last-child { grid-column: auto; }
+
+.q-text { overflow-wrap: anywhere; }
+.q-text.long { font-size: var(--step-0); line-height: 1.4; text-wrap: pretty; }
+.q-text.xlong { font-size: var(--step--1); line-height: 1.45; text-align: left; text-wrap: pretty; }
+
+.asking .media {
+  height: clamp(100px, 22vh, 220px);
+  margin: 0 -0.25rem 0.75rem;
+  border: 1px solid var(--line-2);
+  clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px);
+}
 
 @media (min-width: 720px) {
   .stage { padding: 1.5rem 2rem 2rem; }
   .q-text { font-size: var(--step-2); }
+  .q-text.long { font-size: var(--step-1); }
+  .q-text.xlong { font-size: var(--step-0); }
 }

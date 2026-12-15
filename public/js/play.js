@@ -1,4 +1,4 @@
-import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal } from '/js/common.js';
+import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal, mediaFrame, lengthClass } from '/js/common.js';
 
 const els = {
   join: $('#view-join'),
@@ -113,7 +113,7 @@ function render(view, ...children) {
   if (stopTimer) stopTimer();
   stopTimer = null;
   els.stage.className = `stage ${view}`;
-  els.stage.replaceChildren(...children);
+  els.stage.replaceChildren(...children.filter(Boolean));
 }
 
 function message(view, title, text, extra) {
@@ -123,16 +123,20 @@ function message(view, title, text, extra) {
 function answerScreen(s) {
   const fill = h('span.timer-fill');
   const left = h('span.timer-left.mono');
-  const grid = h('div', { class: `answers n${s.question.choices.length}` });
+  // Long answers do not fit a 2×2 grid on a phone: switch to a full-width list.
+  const longest = Math.max(...s.question.choices.map((c) => [...c].length));
+  const list = longest > 28 ? ' list' : '';
+  const grid = h('div', { class: `answers n${s.question.choices.length}${list}` });
   s.question.choices.forEach((text, i) => {
     grid.append(
       h('button', { class: `answer opt-${i}`, type: 'button', onclick: () => send(s, i, grid) },
         h('span.letter', LETTERS[i]),
-        h('span.answer-text', text))
+        h('span', { class: `answer-text ${lengthClass(text, 50, 90)}` }, text))
     );
   });
   render('asking',
-    h('p.q-text', s.question.text),
+    s.question.image ? mediaFrame(s.question.image, '') : null,
+    h('p', { class: `q-text ${lengthClass(s.question.text, 90, 180)}` }, s.question.text),
     h('div.timer-row', h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, fill), left),
     grid);
   const total = s.question.time * 1000;

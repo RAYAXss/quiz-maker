@@ -1,4 +1,4 @@
-import { $, h, api, poll, toast, countdown, LETTERS, pct, secs, fmtInt, plural } from '/js/common.js';
+import { $, h, api, poll, toast, countdown, LETTERS, pct, secs, fmtInt, plural, fitText, mediaFrame, lengthClass } from '/js/common.js';
 
 const pin = location.pathname.split('/').pop();
 const screen = $('#screen');
@@ -84,13 +84,43 @@ function tiles(s, reveal) {
       const state = reveal ? (st.correctIndex === i ? ' right' : ' wrong') : '';
       return h('li', { class: `tile opt-${i}${state}` },
         h('span.letter', LETTERS[i]),
-        h('span.tile-text', text),
+        h('span', { class: `tile-text ${lengthClass(text, 45, 90)}` }, text),
         reveal
           ? h('span.tile-count',
               h('span.tile-bar', { style: { height: `${(st.counts[i] / max) * 100}%` }, 'aria-hidden': 'true' }),
               h('span.mono', fmtInt(st.counts[i])))
           : null);
     }));
+}
+
+/** Fit every answer inside its tile once the tiles are on screen. */
+function fitTiles() {
+  for (const tile of screen.querySelectorAll('.tile')) {
+    const text = tile.querySelector('.tile-text');
+    const base = parseFloat(getComputedStyle(text).fontSize);
+    fitText(text, { max: base, min: 13, box: tile });
+  }
+}
+
+/** Question text, with its context image beside it when there is one. */
+function questionHead(s) {
+  const title = h('h1', { class: `q-big ${lengthClass(s.question.text, 90, 180)}` }, s.question.text);
+  if (!s.question.image) return title;
+  return h('div.q-head', mediaFrame(s.question.image, ''), title);
+}
+
+/** Blurred copy of the question image behind the whole screen. */
+function backdrop(s) {
+  let el = $('#backdrop');
+  if (!s.question?.image || !['question', 'reveal'].includes(s.state)) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = h('div#backdrop', { 'aria-hidden': 'true' });
+    document.body.prepend(el);
+  }
+  el.style.setProperty('--img', `url("${s.question.image}")`);
 }
 
 function question(s) {
@@ -101,11 +131,12 @@ function question(s) {
     const ring = h('div.clock', { role: 'timer', 'aria-label': 'Secondes restantes' }, h('span.clock-num.mono'));
     screen.replaceChildren(
       h('p.q-index.mono', `Question ${String(s.qIndex + 1).padStart(2, '0')} / ${String(s.total).padStart(2, '0')}`),
-      h('h1.q-big', s.question.text),
+      questionHead(s),
       h('div.q-meta',
         ring,
         h('div.answered', h('span#answered.mono'), h('span', 'réponses reçues'))),
       tiles(s, false));
+    fitTiles();
     if (stopTimer) stopTimer();
     const total = s.question.time * 1000;
     stopTimer = countdown(s.remainingMs, (ms) => {
@@ -126,12 +157,13 @@ function reveal(s) {
   screen.className = 'screen reveal';
   screen.replaceChildren(
     h('p.q-index.mono', `Question ${String(s.qIndex + 1).padStart(2, '0')} / ${String(s.total).padStart(2, '0')}`),
-    h('h1.q-big', s.question.text),
+    questionHead(s),
     h('dl.kpis',
       h('div', h('dt', 'Bonnes réponses'), h('dd.mono', pct(st.accuracy))),
       h('div', h('dt', 'Ont répondu'), h('dd.mono', `${st.answered}/${st.eligible}`)),
       h('div', h('dt', 'Temps moyen'), h('dd.mono', st.answered ? secs(st.avgMs) : '–'))),
     tiles(s, true));
+  fitTiles();
 }
 
 /* ---------- Leaderboard & podium ---------- */
@@ -240,6 +272,7 @@ poller = poll(async () => {
   snap = s;
   $('#h-pulse').className = 'pulse';
   updateControls(s);
+  backdrop(s);
   if (s.state === 'lobby') lobby(s);
   else if (s.state === 'question') question(s);
   else if (s.state === 'reveal') reveal(s);

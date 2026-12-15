@@ -23,11 +23,15 @@
     function questionBlock(q) {
       const max = Math.max(1, ...q.counts);
       return h('article.panel.q-report',
-        h('h3', h('span.mono', `Q${String(q.index + 1).padStart(2, '0')}`), q.text),
+        h('div.q-report-head',
+          q.image
+            ? h('img.q-thumb', { src: `/api/images/${q.image}`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() })
+            : null,
+          h('h3', h('span.mono', `Q${String(q.index + 1).padStart(2, '0')}`), q.text)),
         h('div.dist', q.choices.map((c, i) =>
           h('div', { class: `dist-row opt-${i}${i === q.correctIndex ? ' correct' : ''}` },
             h('span.letter', LETTERS[i]),
-            h('span.label', { title: c }, c, i === q.correctIndex ? h('span.sr-only', ' (bonne réponse)') : null),
+            h('span.label', c, i === q.correctIndex ? h('span.sr-only', ' (bonne réponse)') : null),
             h('span.track', h('span', { style: { width: `${(q.counts[i] / max) * 100}%` } })),
             h('span.count', fmtInt(q.counts[i]))))),
         h('p.live-figures',

@@ -184,6 +184,24 @@ select.field { cursor: pointer; }
   z-index: 50;
 }
 
+/* ============ Question image ============ */
+.media {
+  position: relative;
+  margin: 0;
+  overflow: hidden;
+  background: var(--bg-2);
+  isolation: isolate;
+}
+.media::before {
+  content: '';
+  position: absolute;
+  inset: -24px;
+  z-index: -1;
+  background: var(--img) center / cover no-repeat;
+  filter: blur(22px) brightness(0.45) saturate(1.1);
+}
+.media img { display: block; width: 100%; height: 100%; object-fit: contain; }
+
 /* ============ Answer palette ============ */
 .opt-0 { --opt: var(--a); }
 .opt-1 { --opt: var(--b); }

@@ -22,7 +22,7 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', true);
-  app.use('/api', express.json({ limit: '1mb' }), (req, res, next) => {
+  app.use('/api', express.json({ limit: '2mb' }), (req, res, next) => {
     res.set('Cache-Control', 'no-store');
     next();
   });
@@ -76,6 +76,16 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
     res.json({ ok: true, storage: kv.kind, defaultPassword: !process.env.ADMIN_PASSWORD });
   }));
 
+  /* ---------- Question images (public: phones show them) ---------- */
+
+  app.get('/api/images/:id', wrap(async (req, res) => {
+    const img = await store.getImage(req.params.id);
+    if (!img) return res.status(404).end();
+    // Content never changes for an id: let browsers and the Vercel CDN keep it.
+    res.set('Cache-Control', 'public, max-age=31536000, s-maxage=31536000, immutable');
+    res.type(img.type).send(img.body);
+  }));
+
   /* ---------- Players (public) ---------- */
 
   app.get('/api/games/:pin', wrap(async (req, res) => {
@@ -124,6 +134,10 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
   admin.delete('/quizzes/:id', wrap(async (req, res) => {
     await store.deleteQuiz(req.params.id);
     res.json({ ok: true });
+  }));
+
+  admin.post('/images', wrap(async (req, res) => {
+    res.status(201).json(await store.saveImage(req.body?.dataUrl));
   }));
 
   function joinUrl(req, pin) {
