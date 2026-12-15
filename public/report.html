@@ -10,7 +10,7 @@
 </head>
 <body>
   <header class="topbar">
-    <a class="logo" href="/admin">Quiz<span>!</span></a>
+    <a class="logo" href="/admin">Quiz<span class="caret" aria-hidden="true"></span></a>
     <nav><a class="btn ghost small" href="/admin">Retour au tableau de bord</a></nav>
   </header>
   <main class="wrap" id="report">
@@ -23,7 +23,7 @@
     function questionBlock(q) {
       const max = Math.max(1, ...q.counts);
       return h('article.panel.q-report',
-        h('h3', `${q.index + 1}. ${q.text}`),
+        h('h3', h('span.mono', `Q${String(q.index + 1).padStart(2, '0')}`), q.text),
         h('div.dist', q.choices.map((c, i) =>
           h('div', { class: `dist-row opt-${i}${i === q.correctIndex ? ' correct' : ''}` },
             h('span.letter', LETTERS[i]),
@@ -42,7 +42,7 @@
       const hardest = [...r.questions].sort((a, b) => a.accuracy - b.accuracy)[0];
       $('#report').replaceChildren(
         h('div.section-head',
-          h('div', h('h1', r.quizTitle), h('p.muted', `Partie ${r.pin}, terminée le ${fmtDate(r.endedAt || r.createdAt)}`)),
+          h('div', h('h1', r.quizTitle), h('p.muted.report-sub', `Partie ${r.pin}, terminée le ${fmtDate(r.endedAt || r.createdAt)}`)),
           h('div',
             h('a.btn.secondary', { href: `/api/admin/results/${id}/csv` }, 'Exporter en CSV'), ' ',
             h('button.btn.danger', { type: 'button', onclick: async () => {
@@ -56,7 +56,7 @@
           h('div.stat', h('dt', 'Bonnes réponses'), h('dd', pct(r.accuracy))),
           h('div.stat', h('dt', 'Taux de réponse'), h('dd', pct(r.answerRate))),
           h('div.stat', h('dt', 'Temps de réponse moyen'), h('dd', secs(r.avgMs)))),
-        hardest ? h('p', 'Question la plus difficile : ', h('strong', `${hardest.index + 1}. ${hardest.text}`), ` (${pct(hardest.accuracy)} de bonnes réponses)`) : null,
+        hardest ? h('p.callout', h('strong', 'Question la plus difficile : '), `${hardest.index + 1}. ${hardest.text}`, ` (${pct(hardest.accuracy)} de bonnes réponses)`) : null,
         h('section.section',
           h('h2', 'Joueurs'),
           h('div.panel.table-wrap', h('table',

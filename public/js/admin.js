@@ -1,5 +1,4 @@
-import { io } from '/socket.io/socket.io.esm.min.js';
-import { $, h, api, toast, pct, secs, fmtInt, fmtDate, plural, STATE_LABEL } from '/js/common.js';
+import { $, h, api, poll, toast, pct, secs, fmtInt, fmtDate, plural, STATE_LABEL } from '/js/common.js';
 
 /* ---------- Live overview ---------- */
 
@@ -25,9 +24,9 @@ function playersTable(players) {
       h('thead', h('tr', h('th', 'Joueur'), h('th.n', 'Score'), h('th.n', 'Bonnes réponses'))),
       h('tbody', players.map((p) =>
         h('tr',
-          h('td', h('span', { class: p.connected ? 'dot' : 'dot off', title: p.connected ? 'Connecté' : 'Déconnecté' }), p.name),
-          h('td.n', fmtInt(p.score)),
-          h('td.n', `${p.correct}/${p.answered}`))
+          h('td', h('span', { class: p.connected ? 'pulse' : 'pulse off', title: p.connected ? 'En ligne' : 'Hors ligne', style: { marginRight: '0.6em' } }), p.name),
+          h('td.n.mono', fmtInt(p.score)),
+          h('td.n.mono', `${p.correct}/${p.answered}`))
       )))
   );
 }
@@ -60,7 +59,7 @@ function renderLive(games) {
           h('span', 'Pic : ', h('strong', fmtInt(g.peakConnected))),
           h('span', progress),
           answeredLine,
-          (g.qIndex > 0 || ['reveal', 'leaderboard', 'ended'].includes(g.state)) ? h('span', 'Bonnes réponses : ', h('strong', pct(g.accuracy))) : null),
+          g.closedQuestions > 0 ? h('span', 'Bonnes réponses : ', h('strong', pct(g.accuracy))) : null),
         h('div.meter', { role: 'progressbar', 'aria-label': 'Avancement', 'aria-valuemin': 0, 'aria-valuemax': g.total, 'aria-valuenow': g.qIndex + 1 },
           h('span', { style: { width: `${g.state === 'ended' ? 100 : ((g.qIndex + 1) / g.total) * 100}%` } })),
         details);
@@ -68,19 +67,25 @@ function renderLive(games) {
   );
 }
 
-const socket = io();
-socket.on('connect', () => {
-  $('#live-status').textContent = 'Mise à jour en temps réel';
-  socket.emit('admin:subscribe');
-});
-socket.on('disconnect', () => ($('#live-status').textContent = 'Connexion perdue, nouvelle tentative…'));
 let gamesPlayed = null;
-socket.on('admin:overview', (o) => {
+poll(async () => {
+  const o = await api('/api/admin/overview');
+  $('#live-status').replaceChildren(h('span.pulse', { 'aria-hidden': 'true' }), ' Actualisé en continu');
   renderStats(o.totals);
+  renderLive(o.live);
   if (gamesPlayed !== null && gamesPlayed !== o.totals.gamesPlayed) loadHistory();
   gamesPlayed = o.totals.gamesPlayed;
-  renderLive(o.live);
+  return 2500;
+}, 2500, {
+  onError: (e) => $('#live-status').replaceChildren(h('span.pulse.warn', { 'aria-hidden': 'true' }), ` ${e.message}`),
 });
+
+api('/api/admin/session').then((s) => {
+  if (s.defaultPassword) {
+    $('#notice').hidden = false;
+    $('#notice').replaceChildren(h('strong', 'Mot de passe par défaut. '), 'Définissez la variable ADMIN_PASSWORD (sur Vercel : Settings → Environment Variables) puis redéployez.');
+  }
+}).catch(() => {});
 
 /* ---------- Quizzes ---------- */
 

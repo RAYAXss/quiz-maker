@@ -1,8 +1,19 @@
-# Quiz!
+# Quiz_
 
-Quiz en direct : l'animateur projette l'écran de jeu, les joueurs rejoignent depuis leur téléphone avec un **QR code**, un **lien** (`/j/123456`) ou un **code à 6 chiffres**.
+Quiz en direct : l'animateur projette l'écran de jeu, les joueurs rejoignent depuis leur téléphone avec un **QR code**, un **lien** (`/j/123456`) ou un **code à 6 chiffres**. Un tableau de bord suit les joueurs et les statistiques en temps réel.
 
-## Démarrer
+## Déployer sur Vercel
+
+1. **Importer le dépôt** : sur [vercel.com/new](https://vercel.com/new), choisissez ce dépôt. Aucun réglage de build n'est nécessaire, `vercel.json` s'en charge.
+2. **Ajouter la base de données** : dans le projet, ouvrez *Storage → Create Database → Upstash (Redis)*, puis connectez-la au projet. Les variables `KV_REST_API_URL` et `KV_REST_API_TOKEN` sont ajoutées automatiquement. Le plan gratuit suffit pour démarrer.
+3. **Définir le mot de passe animateur** : dans *Settings → Environment Variables*, ajoutez `ADMIN_PASSWORD`.
+4. **Redéployer** : onglet *Deployments → Redeploy*, pour que les variables soient prises en compte.
+
+Ouvrez ensuite `https://votre-projet.vercel.app/admin`. Le QR code utilise automatiquement le domaine du site, sans aucune configuration.
+
+> Pourquoi Redis ? Sur Vercel, le code tourne dans des fonctions serverless qui ne gardent rien en mémoire entre deux requêtes et n'ont pas de disque. Les quiz, les parties en cours et les résultats sont donc stockés dans Redis, et le « temps réel » passe par des requêtes courtes, environ une par seconde et par écran. Sans base connectée, l'application affiche un message expliquant quoi faire.
+
+## Lancer en local
 
 ```bash
 npm install
@@ -12,43 +23,47 @@ ADMIN_PASSWORD=mon-mot-de-passe npm start
 - Joueurs : http://localhost:3000
 - Animateur : http://localhost:3000/admin
 
-Un quiz d'exemple est créé au premier lancement.
+Sans Redis configuré, les données sont gardées en mémoire et sauvegardées dans `data/kv.json`. Pour que des téléphones rejoignent une partie locale, ils doivent être sur le même Wi-Fi : utilisez l'IP de la machine (ex. `http://192.168.1.20:3000`).
 
 | Variable | Rôle | Défaut |
 | --- | --- | --- |
-| `ADMIN_PASSWORD` | Mot de passe de l'espace animateur | `admin` (à changer !) |
-| `PORT` | Port HTTP | `3000` |
-| `PUBLIC_URL` | URL publique utilisée dans le QR code (ex. `https://quiz.mondomaine.fr`) | déduite de la requête |
-| `DATA_DIR` | Dossier des quiz et résultats (JSON) | `./data` |
+| `ADMIN_PASSWORD` | Mot de passe de l'espace animateur | `admin` (un avertissement s'affiche) |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Upstash Redis (ajoutées par l'intégration Vercel) | — |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Même chose, avec les noms Upstash | — |
+| `SESSION_SECRET` | Clé de signature des sessions admin | dérivée du mot de passe |
+| `PUBLIC_URL` | Domaine forcé dans le QR code | celui de la requête |
+| `PORT` | Port du serveur local | `3000` |
 
-> Pour que les téléphones rejoignent, le serveur doit être accessible depuis leur réseau : même Wi-Fi (utilisez l'IP de la machine, ex. `http://192.168.1.20:3000`) ou hébergement public. Pensez à définir `PUBLIC_URL` pour que le QR code pointe au bon endroit.
-
-## Fonctionnement
+## Fonctionnalités
 
 **Animateur**
-- Crée et modifie des quiz : 2 à 4 réponses par question, temps de 5 à 120 s.
-- Lance une partie. L'écran de jeu affiche le code, le QR code et les joueurs qui arrivent. Un clic sur un pseudo retire le joueur.
-- Pilote la partie (bouton ou barre d'espace) : question → correction avec la répartition des réponses → classement → podium.
+- Éditeur de quiz : 2 à 4 réponses par question, temps de 5 à 120 s.
+- Écran de jeu : salle d'attente avec code géant et QR code, question avec chrono, correction avec la répartition des votes, classement, podium. On avance avec un bouton ou la barre d'espace. Un clic sur un pseudo retire le joueur.
+- La question se ferme d'elle-même quand tous les joueurs en ligne ont répondu, ou quand le temps est écoulé.
 
-**Tableau de bord (en temps réel)**
-- Joueurs connectés, parties en cours, nombre total de parties et de participants, taux moyen de bonnes réponses.
-- Pour chaque partie en cours : connectés/inscrits, pic de connexions, avancement, réponses reçues, liste des joueurs avec leur score.
-- Historique des parties, avec un rapport détaillé par partie : précision, taux de réponse, temps moyen, question la plus difficile, répartition des réponses par question, tableau des joueurs, **export CSV** (compatible Excel).
+**Tableau de bord**
+- En direct : joueurs en ligne, parties en cours, pic de connexions, réponses reçues, scores par joueur.
+- Historique et rapport par partie : précision, taux de réponse, temps moyen, question la plus difficile, détail question par question, **export CSV** (Excel).
 
 **Joueur**
-- Choisit un pseudo et répond sur son téléphone. Voit immédiatement s'il a juste, ses points et son rang.
-- S'il recharge la page ou perd le réseau, il reprend automatiquement sa place.
+- Pseudo, réponses sur le téléphone, résultat et rang après chaque question.
+- Recharger la page ou perdre le réseau ne fait pas perdre sa place.
 
-**Score** : 1000 points pour une bonne réponse instantanée, 500 au dernier moment. La question se ferme d'elle-même dès que tous les joueurs ont répondu.
+**Score** : 1000 points pour une bonne réponse instantanée, 500 au dernier moment.
 
 ## Technique
 
-Node.js, Express et Socket.IO. Le front est en HTML/CSS/JS sans framework ni étape de build. Les données sont stockées dans des fichiers JSON (`data/`). Les parties en cours vivent en mémoire : un redémarrage les interrompt, mais les quiz et les résultats sont conservés.
+```
+api/index.js     point d'entrée Vercel (fonction serverless)
+app.js           API Express, sans état : tout passe par le stockage
+server.js        serveur local (API + pages)
+lib/kv.js        stockage : Upstash Redis (REST) ou mémoire locale
+lib/games.js     parties en direct : joueurs, réponses, transitions verrouillées
+lib/game.js      règles pures : score, statistiques
+lib/store.js     quiz et résultats
+public/          pages (HTML/CSS/JS sans build)
+routes.json      URLs des pages, reprises dans vercel.json
+test/            npm test
+```
 
-```
-server.js        routes HTTP, auth animateur, temps réel
-lib/game.js      logique de partie (états, score, statistiques)
-lib/store.js     stockage JSON et validation des quiz
-public/          pages joueur, animateur, tableau de bord, éditeur, rapport
-test/            tests (npm test)
-```
+Coût indicatif côté Redis : une partie de 10 minutes avec 30 joueurs consomme environ 100 000 commandes. Le plan gratuit d'Upstash couvre un usage régulier ; surveillez la consommation si vous organisez de grosses sessions.

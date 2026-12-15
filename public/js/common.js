@@ -34,12 +34,16 @@ export async function api(url, { method = 'GET', body } = {}) {
     body: body ? JSON.stringify(body) : undefined,
     credentials: 'same-origin',
   });
-  if (res.status === 401 && !url.endsWith('/login')) {
+  if (res.status === 401 && url.startsWith('/api/admin')) {
     location.href = `/login?next=${encodeURIComponent(location.pathname)}`;
     throw new Error('Connexion requise.');
   }
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new Error(data.error || `Erreur ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(data.error || `Erreur ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
   return data;
 }
 
@@ -92,3 +96,42 @@ export const STATE_LABEL = {
 
 /** 1 -> « 1er », 2 -> « 2e » */
 export const ordinal = (n) => (n === 1 ? '1er' : `${n}e`);
+
+/**
+ * Call `fn` repeatedly: every `interval` ms while the page is visible, slower when hidden,
+ * with back-off after network errors. `fn` may return a number to override the next delay.
+ * Returns { stop, now } — `now()` triggers an immediate refresh.
+ */
+export function poll(fn, interval = 1000, { onError } = {}) {
+  let timer = null;
+  let stopped = false;
+  let failures = 0;
+  let running = false;
+  async function run() {
+    if (stopped || running) return;
+    running = true;
+    clearTimeout(timer);
+    let delay = interval;
+    try {
+      const custom = await fn();
+      if (typeof custom === 'number') delay = custom;
+      failures = 0;
+    } catch (e) {
+      failures += 1;
+      delay = Math.min(10000, interval * 2 ** Math.min(failures, 4));
+      onError?.(e, failures);
+    }
+    running = false;
+    if (document.hidden) delay = Math.max(delay, 4000);
+    if (!stopped) timer = setTimeout(run, delay);
+  }
+  document.addEventListener('visibilitychange', () => !document.hidden && run());
+  run();
+  return {
+    stop() {
+      stopped = true;
+      clearTimeout(timer);
+    },
+    now: run,
+  };
+}

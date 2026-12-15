@@ -36,7 +36,7 @@ function renderQuestions() {
           onchange: () => { q.correct = ci; mark(); renderQuestions(); },
         });
         return h('div', { class: `choice opt-${ci}${q.correct === ci ? ' is-correct' : ''}` },
-          h('span.letter', { style: { background: 'var(--opt)', color: 'var(--opt-fg, #fff)' } }, LETTERS[ci]),
+          h('span.letter', LETTERS[ci]),
           input,
           h('label.correct-toggle', radio, 'Bonne réponse'),
           q.choices.length > 2
@@ -63,7 +63,7 @@ function renderQuestions() {
 
       return h('article.panel.q-card', { 'aria-label': `Question ${qi + 1}` },
         h('div.q-card-head',
-          h('span.q-num', qi + 1),
+          h('span.q-num', `Q${String(qi + 1).padStart(2, '0')}`),
           h('h3', 'Énoncé'),
           h('div.q-tools',
             h('button.btn.small.ghost', { type: 'button', disabled: qi === 0, onclick: () => move(-1), 'aria-label': 'Monter la question' }, 'Monter'),

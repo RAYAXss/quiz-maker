@@ -1,5 +1,4 @@
-import { io } from '/socket.io/socket.io.esm.min.js';
-import { $, h, api, toast, countdown, LETTERS, pct, secs, fmtInt, plural } from '/js/common.js';
+import { $, h, api, poll, toast, countdown, LETTERS, pct, secs, fmtInt, plural } from '/js/common.js';
 
 const pin = location.pathname.split('/').pop();
 const screen = $('#screen');
@@ -7,55 +6,71 @@ const nextBtn = $('#next');
 let snap = null;
 let stopTimer = null;
 let renderedKey = null;
-let joinUrl = '';
+let busy = false;
+let poller = null;
+let lastRoster = null;
+const knownPlayers = new Set();
 
-const socket = io();
-
-function emit(event, data = {}) {
-  socket.emit(event, { pin, ...data }, (res) => res?.error && toast(res.error));
+async function act(path, body = {}) {
+  if (busy) return;
+  busy = true;
+  nextBtn.disabled = true;
+  try {
+    await api(`/api/admin/games/${pin}/${path}`, { method: 'POST', body });
+  } catch (e) {
+    toast(e.message);
+  } finally {
+    busy = false;
+    poller?.now();
+  }
 }
 
-/* ---------- Lobby ---------- */
+/* ---------- Lobby: the code is the hero ---------- */
 
 function lobby(s) {
-  const url = new URL(joinUrl || location.origin);
-  const shortHost = url.host;
   if (renderedKey !== 'lobby') {
     renderedKey = 'lobby';
+    const url = new URL(s.joinUrl);
     screen.className = 'screen lobby';
     screen.replaceChildren(
       h('section.join-panel',
-        h('p.join-how', 'Rejoignez la partie sur ', h('strong', shortHost)),
-        h('p.join-how-2', 'puis entrez le code'),
-        h('p.big-pin.num', { 'aria-label': `Code ${pin.split('').join(' ')}` }, pin.slice(0, 3), h('span.pin-gap'), pin.slice(3)),
-        h('button.copy-link', { type: 'button', onclick: copyLink }, joinUrl.replace(/^https?:\/\//, ''))),
+        h('p.join-how', 'Rejoignez sur ', h('strong.mono', url.host), ' avec le code'),
+        h('div.pin-frame',
+          h('p.big-pin.mono', { 'aria-label': `Code ${pin.split('').join(' ')}` }, pin.slice(0, 3), h('span.pin-gap'), pin.slice(3))),
+        h('button.copy-link.mono', { type: 'button', onclick: () => copy(s.joinUrl) }, s.joinUrl.replace(/^https?:\/\//, ''))),
       h('figure.qr',
-        h('img', { src: `/api/admin/games/${pin}/qr.svg`, alt: `QR code vers ${joinUrl}`, width: 320, height: 320 }),
-        h('figcaption', 'Ou scannez avec l’appareil photo')),
+        h('div.qr-frame', h('img', { src: `/api/admin/games/${pin}/qr.svg`, alt: `QR code vers ${s.joinUrl}`, width: 300, height: 300 })),
+        h('figcaption', 'Scannez avec l’appareil photo')),
       h('section.roster',
-        h('h2#roster-count.num'),
+        h('div.roster-head', h('h2#roster-count'), h('span.hint', 'Cliquez sur un pseudo pour retirer le joueur')),
         h('ul#roster.chips', { 'aria-label': 'Joueurs présents' })));
   }
-  $('#roster-count').textContent = s.players.length
-    ? plural(s.players.length, 'joueur', 'joueurs')
-    : 'En attente des joueurs…';
+  $('#roster-count').replaceChildren(
+    s.players.length ? h('span', h('span.mono', fmtInt(s.players.length)), s.players.length > 1 ? ' joueurs' : ' joueur') : 'En attente des joueurs…'
+  );
+  const rosterKey = s.players.map((p) => `${p.id}:${p.connected}`).join(',');
+  if (rosterKey === lastRoster) return;
+  lastRoster = rosterKey;
   $('#roster').replaceChildren(
-    ...s.players.map((p) =>
-      h('li', h('button.chip', {
+    ...s.players.map((p) => {
+      const fresh = !knownPlayers.has(p.id);
+      knownPlayers.add(p.id);
+      return h('li', h('button', {
         type: 'button',
-        class: p.connected ? 'chip' : 'chip off',
+        class: `chip${p.connected ? '' : ' off'}${fresh ? ' fresh' : ''}`,
         title: `Retirer ${p.name}`,
-        onclick: () => confirm(`Retirer ${p.name} de la partie ?`) && emit('host:kick', { playerId: p.id }),
-      }, p.name)))
+        onclick: () => confirm(`Retirer ${p.name} de la partie ?`) && act('kick', { playerId: p.id }),
+      }, p.name));
+    })
   );
 }
 
-async function copyLink() {
+async function copy(text) {
   try {
-    await navigator.clipboard.writeText(joinUrl);
+    await navigator.clipboard.writeText(text);
     toast('Lien copié');
   } catch {
-    toast(joinUrl);
+    toast(text);
   }
 }
 
@@ -64,16 +79,16 @@ async function copyLink() {
 function tiles(s, reveal) {
   const st = s.stats;
   const max = reveal ? Math.max(1, ...st.counts) : 1;
-  return h('ol.tiles', { class: `tiles n${s.question.choices.length}` },
+  return h('ol', { class: `tiles n${s.question.choices.length}` },
     s.question.choices.map((text, i) => {
-      const isRight = reveal && st.correctIndex === i;
-      return h('li', { class: `tile opt-${i}${reveal ? (isRight ? ' right' : ' wrong') : ''}` },
+      const state = reveal ? (st.correctIndex === i ? ' right' : ' wrong') : '';
+      return h('li', { class: `tile opt-${i}${state}` },
         h('span.letter', LETTERS[i]),
         h('span.tile-text', text),
         reveal
-          ? h('span.tile-count.num',
+          ? h('span.tile-count',
               h('span.tile-bar', { style: { height: `${(st.counts[i] / max) * 100}%` }, 'aria-hidden': 'true' }),
-              h('span', fmtInt(st.counts[i])))
+              h('span.mono', fmtInt(st.counts[i])))
           : null);
     }));
 }
@@ -83,15 +98,20 @@ function question(s) {
   if (renderedKey !== key) {
     renderedKey = key;
     screen.className = 'screen asking';
-    const clock = h('div.clock.num', { role: 'timer', 'aria-label': 'Secondes restantes' });
+    const ring = h('div.clock', { role: 'timer', 'aria-label': 'Secondes restantes' }, h('span.clock-num.mono'));
     screen.replaceChildren(
+      h('p.q-index.mono', `Question ${String(s.qIndex + 1).padStart(2, '0')} / ${String(s.total).padStart(2, '0')}`),
       h('h1.q-big', s.question.text),
-      h('div.q-meta', clock, h('div.answered', h('span#answered.num'), h('span', 'réponses'))),
+      h('div.q-meta',
+        ring,
+        h('div.answered', h('span#answered.mono'), h('span', 'réponses reçues'))),
       tiles(s, false));
     if (stopTimer) stopTimer();
+    const total = s.question.time * 1000;
     stopTimer = countdown(s.remainingMs, (ms) => {
-      clock.textContent = Math.ceil(ms / 1000);
-      clock.classList.toggle('hurry', ms < 5000);
+      ring.firstChild.textContent = Math.ceil(ms / 1000);
+      ring.style.setProperty('--p', ms / total);
+      ring.classList.toggle('hurry', ms < 5000);
     });
   }
   $('#answered').textContent = `${s.answered}/${s.connectedCount}`;
@@ -105,15 +125,16 @@ function reveal(s) {
   const st = s.stats;
   screen.className = 'screen reveal';
   screen.replaceChildren(
+    h('p.q-index.mono', `Question ${String(s.qIndex + 1).padStart(2, '0')} / ${String(s.total).padStart(2, '0')}`),
     h('h1.q-big', s.question.text),
-    h('dl.reveal-stats',
-      h('div', h('dt', 'Bonnes réponses'), h('dd.num', pct(st.accuracy))),
-      h('div', h('dt', 'Ont répondu'), h('dd.num', `${st.answered}/${st.eligible}`)),
-      h('div', h('dt', 'Temps moyen'), h('dd.num', st.answered ? secs(st.avgMs) : '–'))),
+    h('dl.kpis',
+      h('div', h('dt', 'Bonnes réponses'), h('dd.mono', pct(st.accuracy))),
+      h('div', h('dt', 'Ont répondu'), h('dd.mono', `${st.answered}/${st.eligible}`)),
+      h('div', h('dt', 'Temps moyen'), h('dd.mono', st.answered ? secs(st.avgMs) : '–'))),
     tiles(s, true));
 }
 
-/* ---------- Leaderboard & end ---------- */
+/* ---------- Leaderboard & podium ---------- */
 
 function leaderboard(s) {
   const key = `l:${s.qIndex}`;
@@ -126,10 +147,10 @@ function leaderboard(s) {
     h('h1.board-title', 'Classement'),
     h('ol.ranking', top.map((r) =>
       h('li',
-        h('span.r-rank.num', r.rank),
-        h('span.r-name', r.name, r.streak > 1 ? h('small', `${r.streak} d’affilée`) : null),
+        h('span.r-rank.mono', String(r.rank).padStart(2, '0')),
+        h('span.r-name', r.name, r.streak > 1 ? h('small', `série de ${r.streak}`) : null),
         h('span.r-bar', h('span', { style: { width: `${(r.score / best) * 100}%` } })),
-        h('span.r-score.num', fmtInt(r.score))))));
+        h('span.r-score.mono', fmtInt(r.score))))));
 }
 
 function ended(s) {
@@ -139,55 +160,59 @@ function ended(s) {
   screen.className = 'screen ended';
   const [first, second, third] = s.ranking;
   const step = (r, place) =>
-    r ? h('div', { class: `step p${place}` }, h('span.step-name', r.name), h('span.step-score.num', `${fmtInt(r.score)} pts`), h('span.step-block.num', place)) : h('div');
+    r
+      ? h('div', { class: `step p${place}` },
+          h('span.step-name', r.name),
+          h('span.step-score.mono', `${fmtInt(r.score)} pts`),
+          h('span.step-block.mono', String(place).padStart(2, '0')))
+      : h('div');
   const sum = s.summary;
   screen.replaceChildren(
     h('h1.board-title', 'Podium'),
     h('div.podium', step(second, 2), step(first, 1), step(third, 3)),
-    h('dl.reveal-stats.end-stats',
-      h('div', h('dt', 'Joueurs'), h('dd.num', fmtInt(sum.playerCount))),
-      h('div', h('dt', 'Bonnes réponses'), h('dd.num', pct(sum.accuracy))),
-      h('div', h('dt', 'Taux de réponse'), h('dd.num', pct(sum.answerRate))),
-      h('div', h('dt', 'Temps moyen'), h('dd.num', secs(sum.avgMs)))));
+    h('dl.kpis',
+      h('div', h('dt', 'Joueurs'), h('dd.mono', fmtInt(sum.playerCount))),
+      h('div', h('dt', 'Bonnes réponses'), h('dd.mono', pct(sum.accuracy))),
+      h('div', h('dt', 'Taux de réponse'), h('dd.mono', pct(sum.answerRate))),
+      h('div', h('dt', 'Temps moyen'), h('dd.mono', secs(sum.avgMs)))));
 }
 
 /* ---------- Controls ---------- */
 
-const NEXT_LABEL = {
-  lobby: 'Lancer le quiz',
-  question: 'Afficher la correction',
-  reveal: 'Voir le classement',
-};
+const NEXT_LABEL = { lobby: 'Lancer le quiz', question: 'Afficher la correction', reveal: 'Voir le classement' };
 
 function updateControls(s) {
   const last = s.qIndex + 1 >= s.total;
   nextBtn.hidden = s.state === 'ended';
   nextBtn.textContent = s.state === 'leaderboard' ? (last ? 'Voir le podium' : 'Question suivante') : NEXT_LABEL[s.state] || '';
-  nextBtn.disabled = s.state === 'lobby' && s.players.length === 0;
+  nextBtn.disabled = busy || (s.state === 'lobby' && s.players.length === 0);
   $('#end').textContent = s.state === 'ended' ? 'Fermer la partie' : 'Terminer la partie';
-  $('#hint').textContent =
-    s.state === 'lobby' ? (s.players.length ? 'Cliquez sur un pseudo pour retirer un joueur.' : 'Le bouton s’active dès qu’un joueur arrive.')
-    : s.state === 'ended' ? 'Les résultats détaillés sont enregistrés dans le tableau de bord.'
-    : 'Barre d’espace : étape suivante';
+  $('#hint').replaceChildren(
+    s.state === 'lobby'
+      ? (s.players.length ? 'Tout le monde est là ? Lancez le quiz.' : 'Le bouton s’active dès qu’un joueur arrive.')
+      : s.state === 'ended'
+        ? h('span', 'Résultats enregistrés. ', s.resultId ? h('a', { href: `/admin/results/${s.resultId}` }, 'Voir le rapport détaillé') : null)
+        : h('span', h('kbd', 'Espace'), ' pour passer à l’étape suivante')
+  );
   $('#h-title').textContent = s.title;
-  $('#h-progress').textContent = s.qIndex >= 0 ? `Question ${Math.min(s.qIndex + 1, s.total)}/${s.total}` : `${s.total} questions`;
-  $('#h-connected').textContent = `${s.connectedCount} connecté${s.connectedCount > 1 ? 's' : ''}`;
+  $('#h-progress').textContent = s.qIndex >= 0 ? `Q${String(Math.min(s.qIndex + 1, s.total)).padStart(2, '0')}/${String(s.total).padStart(2, '0')}` : `${s.total} questions`;
+  $('#h-connected').textContent = `${s.connectedCount} en ligne`;
 }
 
-nextBtn.addEventListener('click', () => emit('host:next'));
+nextBtn.addEventListener('click', () => act('next', { step: snap?.step }));
 document.addEventListener('keydown', (e) => {
-  if (e.code === 'Space' && e.target === document.body && !nextBtn.hidden && !nextBtn.disabled) {
+  if (e.code === 'Space' && !['INPUT', 'TEXTAREA', 'BUTTON'].includes(e.target.tagName) && !nextBtn.hidden && !nextBtn.disabled) {
     e.preventDefault();
     nextBtn.click();
   }
 });
 
-$('#end').addEventListener('click', () => {
+$('#end').addEventListener('click', async () => {
   if (snap?.state === 'ended') {
-    emit('host:close');
+    await act('close');
     location.href = '/admin';
   } else if (confirm('Terminer la partie maintenant ? Les résultats obtenus jusqu’ici seront enregistrés.')) {
-    emit('host:end');
+    act('end');
   }
 });
 
@@ -196,34 +221,37 @@ $('#fullscreen').addEventListener('click', () => {
   else document.documentElement.requestFullscreen?.();
 });
 
-/* ---------- Wiring ---------- */
+/* ---------- Polling ---------- */
 
-socket.on('connect', () => {
-  socket.emit('host:attach', { pin }, (res) => {
-    if (res?.error) {
+poller = poll(async () => {
+  let s;
+  try {
+    s = await api(`/api/admin/games/${pin}`);
+  } catch (e) {
+    if (e.status === 404) {
+      poller.stop();
       screen.className = 'screen';
-      screen.replaceChildren(h('div.gone', h('h1', 'Partie introuvable'), h('p', res.error), h('a.btn', { href: '/admin' }, 'Retour au tableau de bord')));
+      screen.replaceChildren(h('div.gone', h('h1', 'Partie introuvable'), h('p.muted', 'Elle a peut-être été fermée ou a expiré.'), h('a.btn', { href: '/admin' }, 'Retour au tableau de bord')));
       nextBtn.hidden = true;
+      return;
     }
-  });
-});
-
-socket.on('host:state', (s) => {
+    throw e;
+  }
   snap = s;
+  $('#h-pulse').className = 'pulse';
   updateControls(s);
   if (s.state === 'lobby') lobby(s);
   else if (s.state === 'question') question(s);
   else if (s.state === 'reveal') reveal(s);
   else if (s.state === 'leaderboard') leaderboard(s);
-  else if (s.state === 'ended') ended(s);
+  else if (s.state === 'ended') {
+    ended(s);
+    return 5000;
+  }
+  return s.state === 'question' ? 700 : 1200;
+}, 1000, {
+  onError: (e, n) => {
+    $('#h-pulse').className = 'pulse warn';
+    if (n === 3) toast(`Connexion instable : ${e.message}`);
+  },
 });
-
-api(`/api/admin/games/${pin}/link`)
-  .then((r) => {
-    joinUrl = r.url;
-    if (snap?.state === 'lobby') {
-      renderedKey = null;
-      lobby(snap);
-    }
-  })
-  .catch(() => {});

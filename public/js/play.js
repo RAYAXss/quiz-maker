@@ -1,5 +1,4 @@
-import { io } from '/socket.io/socket.io.esm.min.js';
-import { $, h, api, countdown, LETTERS, fmtInt, ordinal } from '/js/common.js';
+import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal } from '/js/common.js';
 
 const els = {
   join: $('#view-join'),
@@ -18,16 +17,23 @@ const els = {
   barScore: $('#bar-score'),
 };
 
-const tokenKey = (pin) => `qm_token_${pin}`;
+const sessionKey = (pin) => `qm_player_${pin}`;
 let pin = null;
+let me = null; // { id, token }
+let poller = null;
 let stopTimer = null;
-let lastState = null;
-let joinedOnce = false;
-const socket = io({ autoConnect: false });
+let shownKey = null;
+let sending = false;
 
 /* ---------- Join flow ---------- */
 
 const fromUrl = location.pathname.match(/^\/j(?:oin)?\/(\d{6})/)?.[1] || new URLSearchParams(location.search).get('pin');
+
+function showStep(which) {
+  els.stepPin.hidden = which !== 'pin';
+  els.stepName.hidden = which !== 'name';
+  els.btn.textContent = which === 'pin' ? 'Continuer' : 'Rejoindre la partie';
+}
 
 async function checkPin(value) {
   els.error.textContent = '';
@@ -35,64 +41,66 @@ async function checkPin(value) {
     els.error.textContent = 'Le code contient 6 chiffres.';
     return false;
   }
+  els.btn.disabled = true;
   try {
     const game = await api(`/api/games/${value}`);
     pin = value;
     els.quizTitle.textContent = game.title;
-    els.stepPin.hidden = true;
-    els.stepName.hidden = false;
-    els.btn.textContent = 'Rejoindre la partie';
+    showStep('name');
     els.name.value = localStorage.getItem('qm_name') || '';
     els.name.focus();
-    if (history.replaceState && !location.pathname.startsWith('/j/')) history.replaceState(null, '', `/j/${value}`);
+    if (!location.pathname.startsWith('/j/')) history.replaceState(null, '', `/j/${value}`);
     return true;
   } catch (e) {
     els.error.textContent = e.message;
-    els.stepPin.hidden = false;
-    els.stepName.hidden = true;
-    els.btn.textContent = 'Continuer';
+    showStep('pin');
     els.pin.focus();
     return false;
+  } finally {
+    els.btn.disabled = false;
   }
 }
 
-function join(name, token) {
+async function join(name) {
   els.btn.disabled = true;
-  if (!socket.connected) socket.connect();
-  socket.emit('player:join', { pin, name, token }, (res) => {
+  els.error.textContent = '';
+  try {
+    me = await api(`/api/games/${pin}/join`, { method: 'POST', body: { name } });
+    localStorage.setItem(sessionKey(pin), JSON.stringify(me));
+    localStorage.setItem('qm_name', name);
+    enterGame();
+  } catch (e) {
+    els.error.textContent = e.message;
+  } finally {
     els.btn.disabled = false;
-    if (res.error) {
-      if (token) localStorage.removeItem(tokenKey(pin));
-      els.join.hidden = false;
-      els.game.hidden = true;
-      els.error.textContent = res.error;
-      return;
-    }
-    joinedOnce = true;
-    localStorage.setItem(tokenKey(pin), res.token);
-    if (name) localStorage.setItem('qm_name', name);
-    els.join.hidden = true;
-    els.game.hidden = false;
+  }
+}
+
+function enterGame() {
+  els.join.hidden = true;
+  els.game.hidden = false;
+  poller?.stop();
+  poller = poll(refresh, 1000, {
+    onError: (e, n) => {
+      if (n >= 2) els.barScore.textContent = 'Reconnexion…';
+    },
   });
+}
+
+function leave(view, title, text) {
+  poller?.stop();
+  localStorage.removeItem(sessionKey(pin));
+  message(view, title, text, h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie'));
 }
 
 els.pin.addEventListener('input', () => {
   els.pin.value = els.pin.value.replace(/\D/g, '').slice(0, 6);
 });
 
-els.form.addEventListener('submit', async (e) => {
+els.form.addEventListener('submit', (e) => {
   e.preventDefault();
-  if (!pin || !els.stepPin.hidden) {
-    await checkPin(els.pin.value.trim());
-    return;
-  }
-  join(els.name.value);
-});
-
-// Re-attach after a network drop: the token resumes the same player.
-socket.on('connect', () => {
-  const token = pin && localStorage.getItem(tokenKey(pin));
-  if (token && joinedOnce) join(null, token);
+  if (els.stepName.hidden) checkPin(els.pin.value.trim());
+  else join(els.name.value);
 });
 
 /* ---------- Rendering ---------- */
@@ -104,141 +112,147 @@ function render(view, ...children) {
   els.stage.replaceChildren(...children);
 }
 
-function message(view, title, text) {
-  render(view, h('div.msg', h('h2', title), text ? h('p', text) : null));
+function message(view, title, text, extra) {
+  render(view, h('div.msg', h('h2', title), text ? h('p', text) : null, extra || null));
 }
 
 function answerScreen(s) {
-  const timer = h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, h('span.timer-fill'));
-  const left = h('span.timer-left.num');
-  const grid = h('div.answers', { class: `answers n${s.question.choices.length}` });
+  const fill = h('span.timer-fill');
+  const left = h('span.timer-left.mono');
+  const grid = h('div', { class: `answers n${s.question.choices.length}` });
   s.question.choices.forEach((text, i) => {
     grid.append(
-      h('button.answer', {
-        class: `answer opt-${i}`,
-        type: 'button',
-        onclick: () => send(i, grid),
-      }, h('span.letter', LETTERS[i]), h('span.answer-text', text))
+      h('button', { class: `answer opt-${i}`, type: 'button', onclick: () => send(s, i, grid) },
+        h('span.letter', LETTERS[i]),
+        h('span.answer-text', text))
     );
   });
-  render('asking', h('p.q-text', s.question.text), h('div.timer-row', timer, left), grid);
-  const fill = timer.firstChild;
-  const total = s.remainingMs;
+  render('asking',
+    h('p.q-text', s.question.text),
+    h('div.timer-row', h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, fill), left),
+    grid);
+  const total = s.question.time * 1000;
   stopTimer = countdown(s.remainingMs, (ms) => {
-    fill.style.transform = `scaleX(${total ? ms / total : 0})`;
-    left.textContent = Math.ceil(ms / 1000);
+    fill.style.transform = `scaleX(${ms / total})`;
+    fill.classList.toggle('hurry', ms < 5000);
+    left.textContent = String(Math.ceil(ms / 1000)).padStart(2, '0');
+    if (ms <= 0) grid.querySelectorAll('button').forEach((b) => (b.disabled = true));
   });
 }
 
-function send(choice, grid) {
+async function send(s, choice, grid) {
+  if (sending) return;
+  sending = true;
   grid.querySelectorAll('button').forEach((b) => (b.disabled = true));
-  socket.emit('player:answer', { choice }, (res) => {
-    if (res?.error) {
-      message('waiting', 'Trop tard', res.error);
-      return;
-    }
+  grid.children[choice].classList.add('picked');
+  try {
+    await api(`/api/games/${pin}/answer`, { method: 'POST', body: { ...me, qIndex: s.qIndex, choice } });
     waitingAfterAnswer(choice);
-  });
+  } catch (e) {
+    message('waiting', 'Réponse refusée', e.message);
+  } finally {
+    sending = false;
+    poller?.now();
+  }
 }
 
 function waitingAfterAnswer(choice) {
-  render(
-    'waiting',
+  render('waiting',
     h('div.msg',
-      h('span.letter.big-letter', { class: `letter big-letter opt-${choice}` }, LETTERS[choice]),
-      h('h2', 'Réponse envoyée'),
-      h('p', 'On attend les autres joueurs.'))
-  );
+      h('span', { class: `letter big-letter opt-${choice}` }, LETTERS[choice]),
+      h('h2', 'Réponse verrouillée'),
+      h('p', 'En attente des autres joueurs.')));
 }
 
 function resultScreen(s) {
   const r = s.result;
-  const title = !r.answered ? 'Pas de réponse' : r.correct ? 'Bonne réponse' : 'Raté';
-  const view = r.correct ? 'good' : 'bad';
-  render(
-    view,
+  const title = !r.answered ? 'Pas de réponse' : r.correct ? 'Bonne réponse' : 'Mauvaise réponse';
+  render(r.correct ? 'good' : 'bad',
     h('div.msg',
+      h('p.result-kicker.mono', r.correct ? `+${fmtInt(r.points)} pts` : '+0 pt'),
       h('h2.result-title', title),
-      r.correct ? h('p.points.num', `+${fmtInt(r.points)}`) : h('p', 'La bonne réponse était ', h('strong', `${LETTERS[r.correctIndex]}, ${r.correctText}`)),
-      r.correct && r.streak > 1 ? h('p.streak', `${r.streak} bonnes réponses d’affilée`) : null,
-      h('p.rank.num', `${ordinal(s.rank)} sur ${s.playerCount}`))
-  );
+      !r.correct ? h('p', 'La bonne réponse : ', h('strong', `${LETTERS[r.correctIndex]}, ${r.correctText}`)) : null,
+      r.correct && r.streak > 1 ? h('p.streak', `Série de ${r.streak} bonnes réponses`) : null,
+      s.rank ? h('p.rank', 'Classement : ', h('strong.mono', `${ordinal(s.rank)}/${s.playerCount}`)) : null));
 }
 
 function endScreen(s) {
-  const podium = s.rank <= 3;
-  render(
-    podium ? 'good' : 'ended',
+  const podium = s.rank && s.rank <= 3;
+  render(podium ? 'good' : 'ended',
     h('div.msg',
-      h('p.final-rank.num', ordinal(s.rank)),
-      h('h2', podium ? 'Sur le podium !' : 'Partie terminée'),
-      h('p.num', `${fmtInt(s.score)} points, ${s.correct} bonne${s.correct > 1 ? 's' : ''} réponse${s.correct > 1 ? 's' : ''} sur ${s.total}`),
-      h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie'))
-  );
+      h('p.final-rank.mono', s.rank ? ordinal(s.rank) : '–'),
+      h('h2', podium ? 'Sur le podium' : 'Partie terminée'),
+      h('dl.final-stats',
+        h('div', h('dt', 'Score'), h('dd.mono', fmtInt(s.score))),
+        h('div', h('dt', 'Bonnes réponses'), h('dd.mono', `${s.correct}/${s.total}`)),
+        h('div', h('dt', 'Joueurs'), h('dd.mono', fmtInt(s.playerCount)))),
+      h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie')));
 }
 
-socket.on('player:state', (s) => {
+async function refresh() {
+  let s;
+  try {
+    s = await api(`/api/games/${pin}/me?id=${encodeURIComponent(me.id)}&token=${encodeURIComponent(me.token)}`);
+  } catch (e) {
+    if (e.status === 403) return leave('ended', 'Vous avez été retiré', 'L’animateur vous a retiré de cette partie.');
+    if (e.status === 410) return leave('ended', 'Partie fermée', 'Cette partie n’existe plus.');
+    throw e;
+  }
+
   els.barName.textContent = s.name;
   els.barScore.textContent = `${fmtInt(s.score)} pts`;
-  els.barProgress.textContent = s.qIndex >= 0 ? `Question ${s.qIndex + 1}/${s.total}` : s.title;
+  els.barProgress.textContent = s.qIndex >= 0 ? `Q${String(s.qIndex + 1).padStart(2, '0')}/${String(s.total).padStart(2, '0')}` : '';
 
-  const key = `${s.state}:${s.qIndex}`;
-  const sameQuestion = lastState === key;
-  lastState = key;
+  // The result stays on screen from the correction through the leaderboard.
+  const key = s.state === 'reveal' || s.state === 'leaderboard'
+    ? `result:${s.qIndex}`
+    : `${s.state}:${s.qIndex}:${s.state === 'question' ? `${s.answered !== null}${s.remainingMs <= 0}` : ''}`;
+  if (key === shownKey) return s.state === 'question' ? 700 : 1000;
+  shownKey = key;
 
   switch (s.state) {
     case 'lobby':
-      render('lobby', h('div.msg', h('p.lobby-name', s.name), h('h2', 'Vous êtes dans la partie'), h('p', 'Gardez un œil sur l’écran principal : le quiz commence bientôt.')));
+      render('lobby',
+        h('div.msg',
+          h('p.lobby-tag', h('span.pulse', { 'aria-hidden': 'true' }), 'Connecté'),
+          h('p.lobby-name', s.name),
+          h('h2', 'Vous êtes dans la partie'),
+          h('p', 'Gardez un œil sur l’écran principal : le quiz commence bientôt.')));
       break;
     case 'question':
       if (s.answered !== null) waitingAfterAnswer(s.answered);
-      else if (!sameQuestion || els.stage.classList.contains('lobby')) answerScreen(s);
+      else if (s.remainingMs <= 0) message('waiting', 'Temps écoulé', 'Correction en cours…');
+      else answerScreen(s);
       break;
     case 'reveal':
+    case 'leaderboard':
       resultScreen(s);
       break;
-    case 'leaderboard':
-      if (!sameQuestion) resultScreen(s);
-      break;
     case 'ended':
-      localStorage.removeItem(tokenKey(pin));
+      poller?.stop();
+      localStorage.removeItem(sessionKey(pin));
       endScreen(s);
       break;
   }
-});
-
-socket.on('player:kicked', () => {
-  localStorage.removeItem(tokenKey(pin));
-  message('ended', 'Vous avez été retiré de la partie', 'L’animateur vous a retiré. Vous pouvez rejoindre une autre partie.');
-  socket.disconnect();
-});
-
-socket.on('game:closed', () => {
-  localStorage.removeItem(tokenKey(pin));
-  if (!lastState?.startsWith('ended')) message('ended', 'Partie fermée', 'L’animateur a fermé cette partie.');
-  socket.disconnect();
-});
-
-socket.on('disconnect', (reason) => {
-  if (reason !== 'io client disconnect' && !els.game.hidden) {
-    els.barScore.textContent = 'Reconnexion…';
-  }
-});
+  return s.state === 'question' ? 700 : 1000;
+}
 
 /* ---------- Boot ---------- */
 
 (async () => {
-  if (fromUrl) {
-    els.pin.value = fromUrl;
-    const ok = await checkPin(fromUrl);
-    const token = ok && localStorage.getItem(tokenKey(fromUrl));
-    if (token) {
-      els.join.hidden = true;
-      els.game.hidden = false;
-      message('lobby', 'Reconnexion…');
-      join(null, token);
-    }
-  } else {
+  if (!fromUrl) {
     els.pin.focus();
+    return;
   }
+  els.pin.value = fromUrl;
+  const saved = JSON.parse(localStorage.getItem(sessionKey(fromUrl)) || 'null');
+  if (saved) {
+    // Coming back (reload, phone went to sleep): resume without asking again.
+    pin = fromUrl;
+    me = saved;
+    message('lobby', 'Reconnexion…');
+    enterGame();
+    return;
+  }
+  await checkPin(fromUrl);
 })();
