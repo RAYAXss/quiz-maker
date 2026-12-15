@@ -90,7 +90,8 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
   }));
 
   app.get('/api/games/:pin/me', wrap(async (req, res) => {
-    res.json(await games.playerView(req.params.pin, String(req.query.id || ''), String(req.query.token || '')));
+    const { id = '', token = '', since = null, beat } = req.query;
+    res.json(await games.playerView(req.params.pin, String(id), String(token), { since, beat: beat !== '0' }));
   }));
 
   app.post('/api/games/:pin/answer', wrap(async (req, res) => {

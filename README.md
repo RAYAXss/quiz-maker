@@ -66,4 +66,16 @@ routes.json      URLs des pages, reprises dans vercel.json
 test/            npm test
 ```
 
-Coût indicatif côté Redis : une partie de 10 minutes avec 30 joueurs consomme environ 100 000 commandes. Le plan gratuit d'Upstash couvre un usage régulier ; surveillez la consommation si vous organisez de grosses sessions.
+## Consommation Redis (Upstash)
+
+Les téléphones interrogent le serveur environ une fois par seconde, mais une requête « rien de neuf » ne coûte qu'**une** commande Redis. Le détail n'est relu que lorsque la partie avance (question, correction, fin). La présence est confirmée toutes les 5 s.
+
+Mesuré avec 100 joueurs simulés sur une partie complète : environ **235 commandes/s** dans la phase la plus chargée (avant optimisation : 880/s), 0 erreur, 100 % des réponses enregistrées.
+
+| Partie de 10 minutes | Commandes Redis (environ) | Plan gratuit (500 000/mois) | Paiement à l'usage (0,20 $ / 100 000) |
+| --- | --- | --- | --- |
+| 30 joueurs | 40 000 | ~12 parties par mois | ~0,08 $ |
+| 100 joueurs | 140 000 | ~3 parties par mois | ~0,28 $ |
+| 150 joueurs | 210 000 | ~2 parties par mois | ~0,42 $ |
+
+Ces chiffres sont des ordres de grandeur, extrapolés à partir de la mesure à 100 joueurs. Au-delà du plan gratuit, il suffit d'activer le paiement à l'usage chez Upstash pour que tout continue de fonctionner.

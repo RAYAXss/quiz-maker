@@ -107,7 +107,8 @@ test('full game: scoring, auto reveal, stats, ranking and saved result', async (
   const results = await store.listResults();
   assert.equal(results.length, 1);
   assert.equal(results[0].id, host.resultId);
-  assert.equal(results[0].players[0].score, 900);
+  assert.equal(results[0].players, undefined); // the list is a light index
+  assert.equal((await store.getResult(host.resultId)).players[0].score, 900);
   await assert.rejects(games.join(pin, 'Zoé'), /terminée/);
 
   assert.equal((await games.overview()).live.length, 1);
@@ -177,4 +178,68 @@ test('vercel.json rewrites match the local page routes', () => {
     assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', destination)), `missing page ${destination}`);
   }
   assert.ok(cfg.rewrites.some((r) => r.source === '/api/(.*)' && r.destination === '/api'));
+});
+
+/** Wraps a KV backend and counts the Redis commands sent (what Upstash bills). */
+function counting(kv) {
+  const c = { n: 0, kind: kv.kind, exec: (cmds) => ((c.n += cmds.length), kv.exec(cmds)) };
+  return c;
+}
+
+test('an idle phone poll costs one command, three with the presence beat', async () => {
+  let t = 1_000_000;
+  const kv = counting(memory());
+  const store = createStore(kv);
+  const games = createGames(kv, store, { now: () => t });
+  const { pin } = await games.create(QUIZ);
+  const p = (await games.join(pin, 'Lina')).player;
+
+  const first = await games.playerView(pin, p.id, p.token);
+  assert.equal(first.state, 'lobby');
+
+  kv.n = 0;
+  const idle = await games.playerView(pin, p.id, p.token, { since: first.step, beat: false });
+  assert.deepEqual(idle, { unchanged: true, step: first.step });
+  assert.equal(kv.n, 1);
+
+  kv.n = 0;
+  await games.playerView(pin, p.id, p.token, { since: first.step, beat: true });
+  assert.equal(kv.n, 3);
+
+  // The game moves on: the same poll now returns the question, without the answer.
+  await games.advance(pin);
+  const q = await games.playerView(pin, p.id, p.token, { since: first.step, beat: false });
+  assert.equal(q.state, 'question');
+  assert.equal(q.question.text, '1+1 ?');
+  assert.equal(JSON.stringify(q).includes('"correct"'), false);
+
+  // Answering costs a handful of commands, not a full reload.
+  t += 1000;
+  kv.n = 0;
+  await games.join(pin, 'Malo'); // a second player keeps the question open
+  kv.n = 0;
+  await games.answer(pin, p.id, p.token, 0, 1);
+  assert.ok(kv.n <= 5, `answer used ${kv.n} commands`);
+});
+
+test('a removed player is detected by the presence beat', async () => {
+  const { games } = setup();
+  const { pin } = await games.create(QUIZ);
+  const p = (await games.join(pin, 'Noé')).player;
+  const v = await games.playerView(pin, p.id, p.token);
+  await games.kick(pin, p.id);
+  await assert.rejects(games.playerView(pin, p.id, p.token, { since: v.step, beat: true }), (e) => e.status === 403);
+});
+
+test('the time limit closes the question for phones that only poll', async () => {
+  const { games, clock } = setup();
+  const { pin } = await games.create(QUIZ);
+  const p = (await games.join(pin, 'Ilan')).player;
+  await games.join(pin, 'Rose');
+  await games.advance(pin);
+  const q = await games.playerView(pin, p.id, p.token);
+  clock.tick(10_000 + 2000);
+  const after = await games.playerView(pin, p.id, p.token, { since: q.step, beat: false });
+  assert.equal(after.state, 'reveal');
+  assert.equal(after.result.correctIndex, 1);
 });

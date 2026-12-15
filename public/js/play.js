@@ -24,6 +24,10 @@ let poller = null;
 let stopTimer = null;
 let shownKey = null;
 let sending = false;
+let knownStep = null; // step already on screen: the server answers « unchanged » cheaply
+let lastBeat = 0;
+let beatMs = 5000;
+let lastState = 'lobby';
 
 /* ---------- Join flow ---------- */
 
@@ -136,7 +140,8 @@ function answerScreen(s) {
     fill.style.transform = `scaleX(${ms / total})`;
     fill.classList.toggle('hurry', ms < 5000);
     left.textContent = String(Math.ceil(ms / 1000)).padStart(2, '0');
-    if (ms <= 0) grid.querySelectorAll('button').forEach((b) => (b.disabled = true));
+    // Time is up: the server closes the question; show it now rather than at the next change.
+    if (ms <= 0 && !sending) setTimeout(() => els.stage.contains(grid) && message('waiting', 'Temps écoulé', 'Correction en cours…'), 0);
   });
 }
 
@@ -192,12 +197,23 @@ function endScreen(s) {
 async function refresh() {
   let s;
   try {
-    s = await api(`/api/games/${pin}/me?id=${encodeURIComponent(me.id)}&token=${encodeURIComponent(me.token)}`);
+    const beat = Date.now() - lastBeat >= beatMs;
+    const qs = new URLSearchParams({ id: me.id, token: me.token, beat: beat ? '1' : '0' });
+    if (knownStep !== null) qs.set('since', knownStep);
+    s = await api(`/api/games/${pin}/me?${qs}`);
+    if (beat) lastBeat = Date.now();
   } catch (e) {
     if (e.status === 403) return leave('ended', 'Vous avez été retiré', 'L’animateur vous a retiré de cette partie.');
     if (e.status === 410) return leave('ended', 'Partie fermée', 'Cette partie n’existe plus.');
     throw e;
   }
+
+  // Poll less during the correction (the leaderboard that follows changes nothing on the phone) and in the lobby.
+  const pace = (state) => (state === 'reveal' ? 2000 : state === 'lobby' ? 1500 : 1000);
+  if (s.unchanged) return pace(lastState);
+  lastState = s.state;
+  knownStep = s.step;
+  beatMs = s.beatMs || beatMs;
 
   els.barName.textContent = s.name;
   els.barScore.textContent = `${fmtInt(s.score)} pts`;
@@ -207,7 +223,7 @@ async function refresh() {
   const key = s.state === 'reveal' || s.state === 'leaderboard'
     ? `result:${s.qIndex}`
     : `${s.state}:${s.qIndex}:${s.state === 'question' ? `${s.answered !== null}${s.remainingMs <= 0}` : ''}`;
-  if (key === shownKey) return s.state === 'question' ? 700 : 1000;
+  if (key === shownKey) return pace(s.state);
   shownKey = key;
 
   switch (s.state) {
@@ -234,7 +250,7 @@ async function refresh() {
       endScreen(s);
       break;
   }
-  return s.state === 'question' ? 700 : 1000;
+  return pace(s.state);
 }
 
 /* ---------- Boot ---------- */

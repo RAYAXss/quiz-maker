@@ -248,7 +248,7 @@ poller = poll(async () => {
     ended(s);
     return 5000;
   }
-  return s.state === 'question' ? 700 : 1200;
+  return s.state === 'question' ? 1000 : 1500;
 }, 1000, {
   onError: (e, n) => {
     $('#h-pulse').className = 'pulse warn';

@@ -75,8 +75,8 @@ poll(async () => {
   renderLive(o.live);
   if (gamesPlayed !== null && gamesPlayed !== o.totals.gamesPlayed) loadHistory();
   gamesPlayed = o.totals.gamesPlayed;
-  return 2500;
-}, 2500, {
+  return 5000;
+}, 5000, {
   onError: (e) => $('#live-status').replaceChildren(h('span.pulse.warn', { 'aria-hidden': 'true' }), ` ${e.message}`),
 });
 
