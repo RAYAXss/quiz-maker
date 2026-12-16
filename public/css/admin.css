@@ -21,14 +21,6 @@
   padding: clamp(1.25rem, 4vw, 2.5rem) clamp(1rem, 4vw, 2.5rem) 5rem;
 }
 
-.notice {
-  margin: 0 0 1.5rem;
-  padding: 0.8rem 1rem;
-  background: rgba(255, 181, 71, 0.08);
-  border-left: 3px solid var(--amber);
-  color: var(--text);
-}
-.notice strong { color: var(--amber); }
 
 .section { margin-bottom: 3rem; }
 .section-head {

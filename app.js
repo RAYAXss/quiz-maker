@@ -1,6 +1,5 @@
 'use strict';
 
-const path = require('path');
 const crypto = require('crypto');
 const express = require('express');
 const QRCode = require('qrcode');
@@ -9,13 +8,12 @@ const { createStore } = require('./lib/store');
 const { createGames, GameError } = require('./lib/games');
 
 /**
- * The HTTP API. Stateless: every request reads and writes the key-value store,
- * so it runs the same on one local server or on many Vercel function instances.
+ * The HTTP API, served by a Vercel function. Stateless: every request reads and writes
+ * Upstash Redis, so any function instance can answer any request.
  */
-function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__dirname, 'data', 'kv.json') }) } = {}) {
-  const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'admin';
+function createApp({ kv = createKV() } = {}) {
+  const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || '';
   const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update(`quiz:${ADMIN_PASSWORD}`).digest('hex');
-  const PUBLIC_URL = (process.env.PUBLIC_URL || '').replace(/\/$/, '');
   const store = createStore(kv);
   const games = createGames(kv, store);
 
@@ -41,6 +39,7 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
   }
 
   function isAdmin(req) {
+    if (!ADMIN_PASSWORD) return false;
     const raw = (req.headers.cookie || '').split(';').map((c) => c.trim()).find((c) => c.startsWith(`${COOKIE}=`));
     if (!raw) return false;
     const [payload, sig] = decodeURIComponent(raw.slice(COOKIE.length + 1)).split('.');
@@ -59,6 +58,9 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
   }
 
   app.post('/api/login', (req, res) => {
+    if (!ADMIN_PASSWORD) {
+      return res.status(503).json({ error: 'Espace animateur fermé : définissez ADMIN_PASSWORD dans Vercel (Settings → Environment Variables), puis redéployez.' });
+    }
     if (!sameSecret(req.body?.password ?? '', ADMIN_PASSWORD)) {
       return res.status(401).json({ error: 'Mot de passe incorrect.' });
     }
@@ -73,7 +75,7 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
 
   app.get('/api/health', wrap(async (req, res) => {
     await kv.exec([['GET', 'seeded']]);
-    res.json({ ok: true, storage: kv.kind, defaultPassword: !process.env.ADMIN_PASSWORD });
+    res.json({ ok: true, storage: kv.kind, adminPassword: Boolean(ADMIN_PASSWORD) });
   }));
 
   /* ---------- Question images (public: phones show them) ---------- */
@@ -114,8 +116,6 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
   const admin = express.Router();
   admin.use((req, res, next) => (isAdmin(req) ? next() : res.status(401).json({ error: 'Connexion admin requise.' })));
 
-  admin.get('/session', (req, res) => res.json({ ok: true, defaultPassword: !process.env.ADMIN_PASSWORD }));
-
   admin.get('/quizzes', wrap(async (req, res) => {
     const list = await store.listQuizzes();
     res.json(list.map(({ questions, ...q }) => ({ ...q, questionCount: questions.length })));
@@ -142,7 +142,7 @@ function createApp({ kv = createKV({ file: process.env.DATA_FILE || path.join(__
 
   function joinUrl(req, pin) {
     const host = req.get('x-forwarded-host') || req.get('host');
-    return `${PUBLIC_URL || `${req.protocol}://${host}`}/j/${pin}`;
+    return `${req.protocol}://${host}/j/${pin}`;
   }
 
   admin.post('/games', wrap(async (req, res) => {

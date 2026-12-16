@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 const { scoreFor, cleanName } = require('../lib/game');
-const { memory } = require('../lib/kv');
+const { memory } = require('./support/memory-kv');
 const { createStore, validateQuiz } = require('../lib/store');
 const { createGames } = require('../lib/games');
 
@@ -170,14 +170,58 @@ test('store seeds an example quiz once and manages results', async () => {
   assert.equal((await store.listResults()).length, 0);
 });
 
-test('vercel.json rewrites match the local page routes', () => {
-  const routes = require('../routes.json');
+test('vercel.json routes every page and the API', () => {
   const cfg = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'vercel.json'), 'utf8'));
-  for (const [source, destination] of Object.entries(routes)) {
-    assert.ok(cfg.rewrites.some((r) => r.source === source && r.destination === destination), `missing rewrite ${source}`);
-    assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', destination)), `missing page ${destination}`);
+  const dest = (source) => cfg.rewrites.find((r) => r.source === source)?.destination;
+  assert.equal(dest('/api/(.*)'), '/api');
+  // URLs the pages link to must reach an existing HTML file.
+  for (const source of ['/', '/j/:pin', '/login', '/admin', '/admin/quiz/:id', '/admin/results/:id', '/host/:pin']) {
+    assert.ok(dest(source), `missing rewrite ${source}`);
+    assert.ok(fs.existsSync(path.join(__dirname, '..', 'public', dest(source))), `missing page ${dest(source)}`);
   }
-  assert.ok(cfg.rewrites.some((r) => r.source === '/api/(.*)' && r.destination === '/api'));
+});
+
+test('admin space stays closed until ADMIN_PASSWORD is set; missing Redis is explained', async () => {
+  const { createApp } = require('../app');
+  const call = async (app, method, url, body, cookie) => {
+    const server = app.listen(0);
+    try {
+      const res = await fetch(`http://127.0.0.1:${server.address().port}${url}`, {
+        method,
+        headers: { 'content-type': 'application/json', ...(cookie ? { cookie } : {}) },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      return { status: res.status, body: await res.json(), cookie: res.headers.get('set-cookie') };
+    } finally {
+      server.close();
+    }
+  };
+  const saved = process.env.ADMIN_PASSWORD;
+  try {
+    delete process.env.ADMIN_PASSWORD;
+    const closed = createApp({ kv: memory() });
+    const r1 = await call(closed, 'POST', '/api/login', { password: '' });
+    assert.equal(r1.status, 503);
+    assert.match(r1.body.error, /ADMIN_PASSWORD/);
+    assert.equal((await call(closed, 'GET', '/api/admin/quizzes')).status, 401);
+
+    process.env.ADMIN_PASSWORD = 'secret-test';
+    const open = createApp({ kv: memory() });
+    assert.equal((await call(open, 'POST', '/api/login', { password: 'nope' })).status, 401);
+    const ok = await call(open, 'POST', '/api/login', { password: 'secret-test' });
+    assert.equal(ok.status, 200);
+    const list = await call(open, 'GET', '/api/admin/quizzes', null, ok.cookie.split(';')[0]);
+    assert.equal(list.status, 200);
+    assert.equal(list.body.length, 1, 'the example quiz is seeded');
+
+    const noRedis = createApp(); // no Upstash variables in the test environment
+    const r2 = await call(noRedis, 'GET', '/api/health');
+    assert.equal(r2.status, 503);
+    assert.match(r2.body.error, /Upstash/);
+  } finally {
+    if (saved === undefined) delete process.env.ADMIN_PASSWORD;
+    else process.env.ADMIN_PASSWORD = saved;
+  }
 });
 
 /** Wraps a KV backend and counts the Redis commands sent (what Upstash bills). */

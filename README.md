@@ -57,26 +57,14 @@ Les variables ne sont lues qu'au déploiement : onglet **Deployments**, menu **�
 
 > Pourquoi Redis ? Sur Vercel, le code tourne dans des fonctions serverless qui ne gardent rien en mémoire entre deux requêtes et n'ont pas de disque. Les quiz, les images, les parties en cours et les résultats sont donc stockés dans Redis, et le « temps réel » passe par des requêtes courtes, environ une par seconde et par écran.
 
-## Lancer en local
+## Variables d'environnement
 
-```bash
-npm install
-ADMIN_PASSWORD=mon-mot-de-passe npm start
-```
-
-- Joueurs : http://localhost:3000
-- Animateur : http://localhost:3000/admin
-
-Sans Redis configuré, les données sont gardées en mémoire et sauvegardées dans `data/kv.json`. Pour que des téléphones rejoignent une partie locale, ils doivent être sur le même Wi-Fi : utilisez l'IP de la machine (ex. `http://192.168.1.20:3000`).
-
-| Variable | Rôle | Défaut |
+| Variable | Rôle | Obligatoire |
 | --- | --- | --- |
-| `ADMIN_PASSWORD` | Mot de passe de l'espace animateur | `admin` (un avertissement s'affiche) |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Upstash Redis (ajoutées par l'intégration Vercel) | — |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Même chose, avec les noms Upstash | — |
-| `SESSION_SECRET` | Clé de signature des sessions admin | dérivée du mot de passe |
-| `PUBLIC_URL` | Domaine forcé dans le QR code | celui de la requête |
-| `PORT` | Port du serveur local | `3000` |
+| `ADMIN_PASSWORD` | Mot de passe de l'espace animateur. Sans elle, l'espace animateur reste fermé. | Oui |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Base Upstash Redis, ajoutées automatiquement par l'intégration Vercel (étape 2) | Oui (ou la paire ci-dessous) |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Même chose, pour une base créée sur console.upstash.com | — |
+| `SESSION_SECRET` | Clé de signature des sessions animateur | Non (dérivée du mot de passe) |
 
 ## Fonctionnalités
 
@@ -101,15 +89,14 @@ Sans Redis configuré, les données sont gardées en mémoire et sauvegardées d
 
 ```
 api/index.js     point d'entrée Vercel (fonction serverless)
-app.js           API Express, sans état : tout passe par le stockage
-server.js        serveur local (API + pages)
-lib/kv.js        stockage : Upstash Redis (REST) ou mémoire locale
+app.js           API Express, sans état : tout passe par Upstash
+lib/kv.js        client Upstash Redis (API REST, sans dépendance)
 lib/games.js     parties en direct : joueurs, réponses, transitions verrouillées
 lib/game.js      règles pures : score, statistiques
 lib/store.js     quiz, images et résultats
-public/          pages (HTML/CSS/JS sans build)
-routes.json      URLs des pages, reprises dans vercel.json
-test/            npm test
+public/          pages (HTML/CSS/JS sans build), servies par le CDN de Vercel
+vercel.json      URLs des pages, fonction API, en-têtes de cache
+test/            npm test (avec un faux Redis en mémoire), non déployé
 ```
 
 ## Consommation Redis (Upstash)

@@ -80,13 +80,6 @@ poll(async () => {
   onError: (e) => $('#live-status').replaceChildren(h('span.pulse.warn', { 'aria-hidden': 'true' }), ` ${e.message}`),
 });
 
-api('/api/admin/session').then((s) => {
-  if (s.defaultPassword) {
-    $('#notice').hidden = false;
-    $('#notice').replaceChildren(h('strong', 'Mot de passe par défaut. '), 'Définissez la variable ADMIN_PASSWORD (sur Vercel : Settings → Environment Variables) puis redéployez.');
-  }
-}).catch(() => {});
-
 /* ---------- Quizzes ---------- */
 
 async function launch(quiz) {

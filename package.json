@@ -2,10 +2,8 @@
   "name": "quiz-maker",
   "version": "1.0.0",
   "description": "Quiz en direct : les joueurs rejoignent par QR code ou code, l’animateur suit tout en temps réel.",
-  "main": "server.js",
+  "main": "api/index.js",
   "scripts": {
-    "start": "node server.js",
-    "dev": "node --watch server.js",
     "test": "node --test test/*.test.js"
   },
   "repository": {
