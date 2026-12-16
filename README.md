@@ -11,58 +11,14 @@ Quiz en direct : l'animateur projette l'écran de jeu, les joueurs rejoignent de
 
 Il n'y a pas de comptes individuels : toutes les personnes qui connaissent le mot de passe animateur partagent le même espace. La session reste ouverte 12 h sur l'appareil, et changer `ADMIN_PASSWORD` déconnecte tout le monde.
 
-## Déployer sur Vercel, pas à pas
+## Configuration
 
-Comptez une dizaine de minutes. Il faut un compte GitHub (où se trouve ce dépôt) et un compte Vercel ; le plan gratuit *Hobby* suffit.
-
-### 1. Importer le projet
-
-1. Connectez-vous sur [vercel.com](https://vercel.com) avec votre compte GitHub.
-2. Cliquez sur **Add New… → Project**.
-3. Dans la liste, trouvez ce dépôt et cliquez sur **Import**. S'il n'apparaît pas, cliquez sur *Adjust GitHub App Permissions* et autorisez Vercel à lire ce dépôt.
-4. Sur l'écran de configuration, **ne changez rien** : *Framework Preset* sur *Other*, pas de commande de build. Le fichier `vercel.json` s'occupe de tout.
-5. Dépliez **Environment Variables** et ajoutez :
-   - `ADMIN_PASSWORD` : le mot de passe de l'espace animateur. Choisissez-en un long, il protège la création des quiz.
-6. Cliquez sur **Deploy**. Le premier déploiement prend moins d'une minute.
-
-À ce stade, le site s'ouvre mais affiche « base de données non configurée » : c'est normal, on la branche à l'étape suivante.
-
-### 2. Brancher la base de données (Upstash Redis)
-
-1. Dans le projet Vercel, ouvrez l'onglet **Storage**.
-2. Cliquez sur **Create Database**, choisissez **Upstash** puis **Redis** (dans la *Marketplace*), et validez.
-3. Choisissez une région proche de vos joueurs (par exemple *Paris* ou *Frankfurt* pour la France) et le plan **Free**.
-4. À l'étape **Connect Project**, sélectionnez ce projet et cochez les environnements *Production* et *Preview*.
-
-Vercel ajoute alors tout seul les variables `KV_REST_API_URL` et `KV_REST_API_TOKEN` (visibles dans *Settings → Environment Variables*). Vous n'avez rien à copier.
-
-> Vous avez déjà une base sur [console.upstash.com](https://console.upstash.com) ? Copiez plutôt son *REST URL* et son *REST Token* dans les variables `UPSTASH_REDIS_REST_URL` et `UPSTASH_REDIS_REST_TOKEN`.
-
-### 3. Redéployer
-
-Les variables ne sont lues qu'au déploiement : onglet **Deployments**, menu **⋯** du dernier déploiement, **Redeploy**.
-
-### 4. Vérifier
-
-1. Ouvrez `https://votre-projet.vercel.app/api/health` : la réponse doit contenir `"storage":"upstash"`.
-2. Ouvrez `https://votre-projet.vercel.app/admin` et connectez-vous avec `ADMIN_PASSWORD`. Un quiz d'exemple est déjà prêt.
-3. Cliquez sur **Lancer** à côté d'un quiz, projetez l'écran, et scannez le QR code avec un téléphone. Le QR code utilise automatiquement le domaine du site, sans configuration.
-
-### Ensuite
-
-- **Mises à jour** : chaque `git push` sur la branche principale redéploie le site automatiquement.
-- **Nom de domaine** : *Settings → Domains* pour utiliser votre propre adresse ; le QR code suit.
-- **Changer le mot de passe** : modifiez `ADMIN_PASSWORD`, puis redéployez.
-- **En cas de souci** : onglet **Logs** du projet. « Base de données non configurée » : les variables Redis manquent ou le site n'a pas été redéployé. « Redis a répondu 4xx » : jeton invalide ou quota Upstash atteint (voir plus bas).
-
-> Pourquoi Redis ? Sur Vercel, le code tourne dans des fonctions serverless qui ne gardent rien en mémoire entre deux requêtes et n'ont pas de disque. Les quiz, les images, les parties en cours et les résultats sont donc stockés dans Redis, et le « temps réel » passe par des requêtes courtes, environ une par seconde et par écran.
-
-## Variables d'environnement
+Hébergement sur Vercel, données dans Upstash Redis. Variables attendues :
 
 | Variable | Rôle | Obligatoire |
 | --- | --- | --- |
 | `ADMIN_PASSWORD` | Mot de passe de l'espace animateur. Sans elle, l'espace animateur reste fermé. | Oui |
-| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Base Upstash Redis, ajoutées automatiquement par l'intégration Vercel (étape 2) | Oui (ou la paire ci-dessous) |
+| `KV_REST_API_URL` / `KV_REST_API_TOKEN` | Base Upstash Redis, ajoutées par l'intégration Upstash de Vercel | Oui (ou la paire ci-dessous) |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Même chose, pour une base créée sur console.upstash.com | — |
 | `SESSION_SECRET` | Clé de signature des sessions animateur | Non (dérivée du mot de passe) |
 
@@ -86,6 +42,8 @@ Les variables ne sont lues qu'au déploiement : onglet **Deployments**, menu **�
 **Score** : 1000 points pour une bonne réponse instantanée, 500 au dernier moment.
 
 ## Technique
+
+Sur Vercel, le code tourne dans des fonctions serverless qui ne gardent rien en mémoire entre deux requêtes : les quiz, les images, les parties en cours et les résultats sont donc dans Redis, et le « temps réel » passe par des requêtes courtes, environ une par seconde et par écran.
 
 ```
 api/index.js     point d'entrée Vercel (fonction serverless)
