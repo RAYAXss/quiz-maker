@@ -127,6 +127,7 @@ let currentImage = null;
 
 function answerScreen(s) {
   currentImage = s.question.image || null;
+  const noLimit = !s.question.time;
   const fill = h('span.timer-fill');
   const left = h('span.timer-left.mono');
   // Long answers do not fit a 2×2 grid on a phone: switch to a full-width list.
@@ -142,8 +143,11 @@ function answerScreen(s) {
   });
   render('asking',
     h('p', { class: `q-text ${lengthClass(s.question.text, 90, 180)}` }, s.question.text),
-    h('div.timer-row', h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, fill), left),
+    noLimit
+      ? h('p.timer-row.unlimited', '∞ Pas de limite de temps')
+      : h('div.timer-row', h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, fill), left),
     grid);
+  if (noLimit) return;
   const total = s.question.time * 1000;
   stopTimer = countdown(s.remainingMs, (ms) => {
     fill.style.transform = `scaleX(${ms / total})`;
@@ -231,7 +235,7 @@ async function refresh() {
   // The result stays on screen from the correction through the leaderboard.
   const key = s.state === 'reveal' || s.state === 'leaderboard'
     ? `result:${s.qIndex}`
-    : `${s.state}:${s.qIndex}:${s.state === 'question' ? `${s.answered !== null}${s.remainingMs <= 0}` : ''}`;
+    : `${s.state}:${s.qIndex}:${s.state === 'question' ? `${s.answered !== null}${s.remainingMs !== null && s.remainingMs <= 0}` : ''}`;
   if (key === shownKey) return pace(s.state);
   shownKey = key;
 
@@ -246,7 +250,7 @@ async function refresh() {
       break;
     case 'question':
       if (s.answered !== null) waitingAfterAnswer(s.answered);
-      else if (s.remainingMs <= 0) message('waiting', 'Temps écoulé', 'Correction en cours…');
+      else if (s.remainingMs !== null && s.remainingMs <= 0) message('waiting', 'Temps écoulé', 'Correction en cours…');
       else answerScreen(s);
       break;
     case 'reveal':

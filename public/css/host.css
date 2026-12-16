@@ -197,6 +197,8 @@ body.has-bg .host-foot .hint, body.has-bg .host-foot > :first-child { text-shado
     radial-gradient(closest-side, var(--bg) 84%, transparent 85%),
     conic-gradient(var(--ring) calc(var(--p) * 360deg), var(--line) 0);
 }
+.clock.unlimited { background: var(--panel-2); border: 1px solid var(--line-2); }
+.clock-infinity { font-size: clamp(1.8rem, 3.8vw, 3rem); color: var(--cyan); }
 .clock.hurry { --ring: var(--amber); }
 .clock-num { font-size: clamp(1.8rem, 3.8vw, 3rem); font-weight: 700; }
 .answered { display: grid; text-align: center; color: var(--text-2); font-size: var(--step--1); }
@@ -214,6 +216,9 @@ body.has-bg .host-foot .hint, body.has-bg .host-foot > :first-child { text-shado
   gap: 0.75rem;
 }
 .tiles.n3 .tile:last-child { grid-column: 1 / -1; }
+/* Only one row (true/false, or any 2-choice question): centre it instead of stretching it full height. */
+.tiles.n2 { align-content: center; }
+.tiles.n2 .tile { align-self: center; }
 .tile {
   position: relative;
   display: flex;

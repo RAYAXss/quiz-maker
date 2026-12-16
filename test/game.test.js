@@ -288,6 +288,40 @@ test('the time limit closes the question for phones that only poll', async () =>
   assert.equal(after.result.correctIndex, 1);
 });
 
+test('a question with no time limit never auto-closes, scores flat, and only the admin advances it', async () => {
+  const { games, store, clock } = setup();
+  const quiz = await store.saveQuiz(null, {
+    ...QUIZ,
+    questions: [{ text: 'Sans limite ?', choices: ['Oui', 'Non'], correct: 0, time: null }, QUIZ.questions[1]],
+  });
+  assert.equal(quiz.questions[0].time, null);
+  const { pin } = await games.create(quiz);
+  const p = (await games.join(pin, 'Ilan')).player;
+  const other = (await games.join(pin, 'Rose')).player;
+  await games.advance(pin);
+
+  const view = await games.playerView(pin, p.id, p.token);
+  assert.equal(view.question.time, null);
+  assert.equal(view.remainingMs, null, 'no countdown to show without a limit');
+
+  // A long time passes, well past any ordinary limit: the question stays open on its own.
+  clock.tick(5 * 60 * 1000);
+  const host = await games.hostView(pin);
+  assert.equal(host.state, 'question', 'no timer, no auto-reveal');
+  assert.equal(host.remainingMs, null);
+
+  // Everyone online answers; with a time limit this closes the question early, but not here.
+  await games.answer(pin, p.id, p.token, 0, 0);
+  await games.answer(pin, other.id, other.token, 0, 0);
+  assert.equal((await games.hostView(pin)).state, 'question', 'still waits for the admin, even once everyone answered');
+
+  // The admin alone moves it on.
+  await games.advance(pin, { expectStep: view.step });
+  const after = await games.playerView(pin, p.id, p.token, { since: view.step });
+  assert.equal(after.state, 'reveal');
+  assert.equal(after.result.points, 1000, 'full points: no time pressure on an untimed question');
+});
+
 const PNG_1PX = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
 
 test('question images: upload, validation, cleanup and public state', async () => {

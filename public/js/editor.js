@@ -176,8 +176,10 @@ function renderQuestions() {
             h('label', { for: `time-${qi}` }, 'Temps pour répondre'),
             h('select.field', {
               id: `time-${qi}`,
-              onchange: (e) => { q.time = Number(e.target.value); mark(); },
-            }, TIMES.map((t) => h('option', { value: t, selected: q.time === t }, `${t} s`))))));
+              onchange: (e) => { q.time = e.target.value === 'none' ? null : Number(e.target.value); mark(); },
+            },
+              TIMES.map((t) => h('option', { value: t, selected: q.time === t }, `${t} s`)),
+              h('option', { value: 'none', selected: q.time === null }, 'Illimité (correction au choix de l’animateur)')))));
     })
   );
 }
