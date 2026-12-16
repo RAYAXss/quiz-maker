@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Résultats</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="/admin">Quiz<span class="caret" aria-hidden="true"></span></a>
+    <nav><a class="btn ghost small" href="/admin">Retour au tableau de bord</a></nav>
+  </header>
+  <main class="wrap" id="report">
+    <p class="muted">Chargement…</p>
+  </main>
+  <script type="module">
+    import { $, h, api, toast, pct, secs, fmtInt, fmtDate, LETTERS } from '/js/common.js';
+    const id = location.pathname.split('/').pop();
+
+    function questionBlock(q) {
+      const max = Math.max(1, ...q.counts);
+      return h('article.panel.q-report',
+        h('div.q-report-head',
+          q.image
+            ? h('img.q-thumb', { src: `/api/images/${q.image}`, alt: '', loading: 'lazy', onerror: (e) => e.target.remove() })
+            : null,
+          h('h3', h('span.mono', `Q${String(q.index + 1).padStart(2, '0')}`), q.text)),
+        h('div.dist', q.choices.map((c, i) =>
+          h('div', { class: `dist-row opt-${i}${i === q.correctIndex ? ' correct' : ''}` },
+            h('span.letter', LETTERS[i]),
+            h('span.label', c, i === q.correctIndex ? h('span.sr-only', ' (bonne réponse)') : null),
+            h('span.track', h('span', { style: { width: `${(q.counts[i] / max) * 100}%` } })),
+            h('span.count', fmtInt(q.counts[i]))))),
+        h('p.live-figures',
+          h('span', 'Bonnes réponses : ', h('strong', pct(q.accuracy))),
+          h('span', 'Ont répondu : ', h('strong', `${q.answered}/${q.eligible}`)),
+          h('span', 'Temps moyen : ', h('strong', q.answered ? secs(q.avgMs) : '–'))));
+    }
+
+    try {
+      const r = await api(`/api/admin/results/${id}`);
+      document.title = `${r.quizTitle} · Résultats`;
+      const hardest = [...r.questions].sort((a, b) => a.accuracy - b.accuracy)[0];
+      $('#report').replaceChildren(
+        h('div.section-head',
+          h('div', h('h1', r.quizTitle), h('p.muted.report-sub', `Partie ${r.pin}, terminée le ${fmtDate(r.endedAt || r.createdAt)}`)),
+          h('div',
+            h('a.btn.secondary', { href: `/api/admin/results/${id}/csv` }, 'Exporter en CSV'), ' ',
+            h('button.btn.danger', { type: 'button', onclick: async () => {
+              if (!confirm('Supprimer ces résultats ?')) return;
+              await api(`/api/admin/results/${id}`, { method: 'DELETE' });
+              location.href = '/admin';
+            } }, 'Supprimer'))),
+        h('dl.stats',
+          h('div.stat', h('dt', 'Joueurs'), h('dd', fmtInt(r.playerCount))),
+          h('div.stat', h('dt', 'Pic de connexions'), h('dd', fmtInt(r.peakConnected))),
+          h('div.stat', h('dt', 'Bonnes réponses'), h('dd', pct(r.accuracy))),
+          h('div.stat', h('dt', 'Taux de réponse'), h('dd', pct(r.answerRate))),
+          h('div.stat', h('dt', 'Temps de réponse moyen'), h('dd', secs(r.avgMs)))),
+        hardest ? h('p.callout', h('strong', 'Question la plus difficile : '), `${hardest.index + 1}. ${hardest.text}`, ` (${pct(hardest.accuracy)} de bonnes réponses)`) : null,
+        h('section.section',
+          h('h2', 'Joueurs'),
+          h('div.panel.table-wrap', h('table',
+            h('thead', h('tr', h('th.n', 'Rang'), h('th', 'Pseudo'), h('th.n', 'Score'), h('th.n', 'Bonnes réponses'), h('th.n', 'Précision'), h('th.n', 'Sans réponse'), h('th.n', 'Temps moyen'))),
+            h('tbody', r.players.map((p) => h('tr',
+              h('td.n', p.rank),
+              h('td.title-cell', p.name),
+              h('td.n', fmtInt(p.score)),
+              h('td.n', `${p.correct}/${r.questions.length}`),
+              h('td.n', h('span.bar', h('span', { style: { width: `${Math.round(p.accuracy * 100)}%` } })), pct(p.accuracy)),
+              h('td.n', fmtInt(p.missed)),
+              h('td.n', p.answered ? secs(p.avgMs) : '–')))))))
+        ,
+        h('section.section', h('h2', 'Question par question'), r.questions.map(questionBlock)));
+    } catch (e) {
+      $('#report').replaceChildren(h('div.panel.empty', h('p', e.message), h('a.btn', { href: '/admin' }, 'Retour au tableau de bord')));
+    }
+  </script>
+</body>
+</html>

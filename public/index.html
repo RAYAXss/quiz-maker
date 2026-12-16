@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#070b14">
+  <title>Rejoindre un quiz</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="preload" href="/fonts/chakra-petch-latin-700-normal.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/play.css">
+</head>
+<body class="player">
+  <main class="play-shell">
+    <section id="view-join" class="join">
+      <p class="wordmark" aria-label="Quiz">Quiz<span class="caret" aria-hidden="true"></span></p>
+      <form id="join-form" class="join-card bevel" novalidate>
+        <div id="step-pin">
+          <label for="pin">Code de la partie</label>
+          <input id="pin" class="field pin-field" inputmode="numeric" autocomplete="off"
+                 maxlength="6" pattern="[0-9]{6}" placeholder="000000" required>
+        </div>
+        <div id="step-name" hidden>
+          <p class="join-quiz"><span class="pulse" aria-hidden="true"></span><span id="join-quiz"></span></p>
+          <label for="name">Votre pseudo</label>
+          <input id="name" class="field" maxlength="20" autocomplete="nickname" placeholder="Ex. Camille" required>
+        </div>
+        <p class="error" id="join-error" role="alert"></p>
+        <button class="btn big" id="join-btn" type="submit">Continuer</button>
+      </form>
+      <p class="join-foot">Vous animez ? <a href="/admin">Espace animateur</a></p>
+    </section>
+
+    <section id="view-game" hidden>
+      <header class="play-bar">
+        <span id="bar-name" class="bar-name"></span>
+        <span id="bar-progress" class="mono"></span>
+        <span id="bar-score" class="bar-score mono"></span>
+      </header>
+      <div id="stage" class="stage" aria-live="polite"></div>
+    </section>
+  </main>
+  <script type="module" src="/js/play.js"></script>
+</body>
+</html>

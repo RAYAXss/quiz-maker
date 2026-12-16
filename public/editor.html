@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Éditer un quiz</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="/admin">Quiz<span class="caret" aria-hidden="true"></span></a>
+    <nav><a class="btn ghost small" href="/admin">Retour au tableau de bord</a></nav>
+  </header>
+
+  <main class="wrap">
+    <h1 id="page-title">Nouveau quiz</h1>
+    <form id="editor" novalidate>
+      <div class="panel editor-meta">
+        <div>
+          <label for="title">Titre</label>
+          <input id="title" class="field" maxlength="120" required placeholder="Ex. Culture générale – décembre">
+        </div>
+        <div>
+          <label for="description">Description <span class="muted">(facultatif)</span></label>
+          <input id="description" class="field" maxlength="400" placeholder="Pour qui, à quelle occasion…">
+        </div>
+      </div>
+
+      <div class="section-head" style="margin-top:2rem">
+        <h2>Questions</h2>
+        <span class="muted" id="count"></span>
+      </div>
+      <div id="questions"></div>
+      <p><button class="btn secondary" type="button" id="add-q">Ajouter une question</button></p>
+    </form>
+  </main>
+
+  <div class="savebar">
+    <p class="error" id="error" role="alert"></p>
+    <a class="btn ghost" href="/admin">Annuler</a>
+    <button class="btn" type="submit" form="editor" id="save">Enregistrer</button>
+  </div>
+
+  <script type="module" src="/js/editor.js"></script>
+</body>
+</html>

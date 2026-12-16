@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Tableau de bord · Quiz</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="logo" href="/admin">Quiz<span class="caret" aria-hidden="true"></span></a>
+    <nav>
+      <a class="btn ghost small" href="/" target="_blank" rel="noopener">Page joueur</a>
+      <button class="btn ghost small" id="logout" type="button">Se déconnecter</button>
+    </nav>
+  </header>
+
+  <main class="wrap">
+    <section class="section" aria-labelledby="live-h">
+      <div class="section-head">
+        <h1 id="live-h">En direct</h1>
+        <span class="muted" id="live-status">Connexion…</span>
+      </div>
+      <dl class="stats" id="stats"></dl>
+      <div id="live"></div>
+    </section>
+
+    <section class="section" aria-labelledby="quiz-h">
+      <div class="section-head">
+        <h2 id="quiz-h">Mes quiz</h2>
+        <a class="btn" href="/admin/quiz/new">Créer un quiz</a>
+      </div>
+      <div class="panel" id="quizzes"></div>
+    </section>
+
+    <section class="section" aria-labelledby="hist-h">
+      <div class="section-head">
+        <h2 id="hist-h">Parties terminées</h2>
+      </div>
+      <div class="panel" id="history"></div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#070b14">
+  <title>Connexion animateur</title>
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/app.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <main class="login">
+    <form id="login" class="login-card" novalidate>
+      <a class="logo" href="/">Quiz<span class="caret" aria-hidden="true"></span></a>
+      <h1>Espace animateur</h1>
+      <p class="muted">Créez vos quiz, lancez une partie et suivez les joueurs en direct.</p>
+      <label for="password">Mot de passe</label>
+      <input id="password" class="field" type="password" autocomplete="current-password" required autofocus>
+      <p class="error" id="error" role="alert"></p>
+      <button class="btn big" type="submit">Se connecter</button>
+    </form>
+  </main>
+  <script type="module">
+    import { $, api } from '/js/common.js';
+    $('#login').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      $('#error').textContent = '';
+      try {
+        await api('/api/login', { method: 'POST', body: { password: $('#password').value } });
+        const next = new URLSearchParams(location.search).get('next');
+        location.href = next && next.startsWith('/') && !next.startsWith('//') ? next : '/admin';
+      } catch (err) {
+        $('#error').textContent = err.message;
+        $('#password').select();
+      }
+    });
+  </script>
+</body>
+</html>
