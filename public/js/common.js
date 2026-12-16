@@ -175,6 +175,27 @@ export function lengthClass(text, long, xlong) {
   return n > xlong ? 'xlong' : n > long ? 'long' : '';
 }
 
+/**
+ * Full-screen background image behind the question (null removes it).
+ * The body gets .has-bg so text can sit on darker plates and stay readable.
+ */
+export function setBackdrop(url) {
+  let el = document.getElementById('backdrop');
+  document.body.classList.toggle('has-bg', Boolean(url));
+  if (!url) {
+    el?.remove();
+    return;
+  }
+  if (!el) {
+    el = h('div', { id: 'backdrop', 'aria-hidden': 'true' });
+    document.body.prepend(el);
+  }
+  if (el.dataset.url !== url) {
+    el.dataset.url = url;
+    el.style.setProperty('--img', `url("${url}")`);
+  }
+}
+
 /** Contained image over a blurred copy of itself: shows the whole picture without empty bars. */
 export function mediaFrame(url, alt = '') {
   const frame = h('figure.media', h('img', { src: url, alt, decoding: 'async' }));

@@ -154,39 +154,35 @@ kbd {
 .q-big.long { font-size: clamp(1.3rem, 2.8vw, 2.4rem); max-width: 42ch; line-height: 1.25; }
 .q-big.xlong { font-size: clamp(1.1rem, 2.1vw, 1.8rem); max-width: 56ch; line-height: 1.3; text-wrap: pretty; }
 
-/* Question with a context image: picture on the left, text on the right. */
-.q-head {
-  display: grid;
-  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
-  align-items: center;
-  gap: clamp(1rem, 3vw, 2.5rem);
-  width: min(1400px, 100%);
-  margin: 0 auto;
+/* Background image: the question and figures sit on dark plates over it. */
+body.has-bg .q-big {
+  padding: 0.5em 0.9em;
+  background: rgba(5, 9, 18, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+  width: fit-content;
 }
-.q-head .media {
-  height: clamp(140px, 30vh, 380px);
-  aspect-ratio: 16 / 10;
-  max-width: 46vw;
-  border: 1px solid var(--line-2);
-  clip-path: polygon(16px 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%, 0 16px);
+body.has-bg .q-index { text-shadow: 0 1px 8px #000; }
+body.has-bg .answered,
+body.has-bg .kpis div {
+  padding: 0.4rem 1rem;
+  background: rgba(5, 9, 18, 0.7);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
 }
-.q-head .q-big { text-align: left; margin: 0; max-width: none; }
-.screen.reveal .q-head .media { height: clamp(110px, 20vh, 240px); }
-@media (max-width: 860px) {
-  .q-head { grid-template-columns: 1fr; justify-items: center; }
-  .q-head .q-big { text-align: center; }
-  .q-head .media { max-width: 100%; height: 24vh; }
+body.has-bg .clock { box-shadow: 0 0 0 6px rgba(5, 9, 18, 0.6); }
+body.has-bg .tile { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.45); }
+body.has-bg .tile.wrong {
+  opacity: 1;
+  filter: none;
+  background: rgba(5, 9, 18, 0.8);
+  color: var(--text-3);
+  box-shadow: inset 4px 0 0 var(--opt);
 }
-
-#backdrop {
-  position: fixed;
-  inset: -40px;
-  z-index: -1;
-  background: var(--img) center / cover no-repeat;
-  filter: blur(40px) saturate(1.1);
-  opacity: 0.22;
-  pointer-events: none;
-}
+body.has-bg .tile.wrong .tile-count { color: var(--text-2); }
+body.has-bg .host-foot .hint, body.has-bg .host-foot > :first-child { text-shadow: 0 1px 6px #000; }
 
 .q-meta { display: flex; align-items: center; justify-content: center; gap: 3rem; }
 .clock {

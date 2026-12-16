@@ -1,4 +1,4 @@
-import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal, mediaFrame, lengthClass } from '/js/common.js';
+import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal, lengthClass, setBackdrop } from '/js/common.js';
 
 const els = {
   join: $('#view-join'),
@@ -110,6 +110,9 @@ els.form.addEventListener('submit', (e) => {
 /* ---------- Rendering ---------- */
 
 function render(view, ...children) {
+  // The question image is the background of the answer screen only.
+  setBackdrop(view === 'asking' ? currentImage : null);
+  currentImage = null;
   if (stopTimer) stopTimer();
   stopTimer = null;
   els.stage.className = `stage ${view}`;
@@ -120,7 +123,10 @@ function message(view, title, text, extra) {
   render(view, h('div.msg', h('h2', title), text ? h('p', text) : null, extra || null));
 }
 
+let currentImage = null;
+
 function answerScreen(s) {
+  currentImage = s.question.image || null;
   const fill = h('span.timer-fill');
   const left = h('span.timer-left.mono');
   // Long answers do not fit a 2×2 grid on a phone: switch to a full-width list.
@@ -135,7 +141,6 @@ function answerScreen(s) {
     );
   });
   render('asking',
-    s.question.image ? mediaFrame(s.question.image, '') : null,
     h('p', { class: `q-text ${lengthClass(s.question.text, 90, 180)}` }, s.question.text),
     h('div.timer-row', h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, fill), left),
     grid);

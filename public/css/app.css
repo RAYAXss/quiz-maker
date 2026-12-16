@@ -202,6 +202,24 @@ select.field { cursor: pointer; }
 }
 .media img { display: block; width: 100%; height: 100%; object-fit: contain; }
 
+/* Question background image: the whole picture stays sharp, a gradient keeps text readable. */
+#backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--img) center / cover no-repeat;
+  pointer-events: none;
+  animation: backdrop-in 0.5s ease-out;
+}
+#backdrop::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(180deg, rgba(7, 11, 20, 0.55) 0%, rgba(7, 11, 20, 0.25) 40%, rgba(7, 11, 20, 0.7) 100%);
+}
+@keyframes backdrop-in { from { opacity: 0; } }
+
 /* ============ Answer palette ============ */
 .opt-0 { --opt: var(--a); }
 .opt-1 { --opt: var(--b); }

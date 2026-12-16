@@ -1,4 +1,4 @@
-import { $, h, api, poll, toast, countdown, LETTERS, pct, secs, fmtInt, plural, fitText, mediaFrame, lengthClass } from '/js/common.js';
+import { $, h, api, poll, toast, countdown, LETTERS, pct, secs, fmtInt, plural, fitText, lengthClass, setBackdrop } from '/js/common.js';
 
 const pin = location.pathname.split('/').pop();
 const screen = $('#screen');
@@ -102,25 +102,14 @@ function fitTiles() {
   }
 }
 
-/** Question text, with its context image beside it when there is one. */
+/** Question text; with a background image it sits on a dark plate to stay readable. */
 function questionHead(s) {
-  const title = h('h1', { class: `q-big ${lengthClass(s.question.text, 90, 180)}` }, s.question.text);
-  if (!s.question.image) return title;
-  return h('div.q-head', mediaFrame(s.question.image, ''), title);
+  return h('h1', { class: `q-big ${lengthClass(s.question.text, 90, 180)}` }, s.question.text);
 }
 
-/** Blurred copy of the question image behind the whole screen. */
+/** The question image fills the screen behind the question and the answers. */
 function backdrop(s) {
-  let el = $('#backdrop');
-  if (!s.question?.image || !['question', 'reveal'].includes(s.state)) {
-    el?.remove();
-    return;
-  }
-  if (!el) {
-    el = h('div#backdrop', { 'aria-hidden': 'true' });
-    document.body.prepend(el);
-  }
-  el.style.setProperty('--img', `url("${s.question.image}")`);
+  setBackdrop(['question', 'reveal'].includes(s.state) ? s.question?.image || null : null);
 }
 
 function question(s) {
