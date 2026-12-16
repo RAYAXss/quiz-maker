@@ -117,7 +117,10 @@ function question(s) {
   if (renderedKey !== key) {
     renderedKey = key;
     screen.className = 'screen asking';
-    const ring = h('div.clock', { role: 'timer', 'aria-label': 'Secondes restantes' }, h('span.clock-num.mono'));
+    const noLimit = !s.question.time;
+    const ring = noLimit
+      ? h('div.clock.unlimited', { 'aria-label': 'Pas de limite de temps' }, h('span.clock-infinity', '∞'))
+      : h('div.clock', { role: 'timer', 'aria-label': 'Secondes restantes' }, h('span.clock-num.mono'));
     screen.replaceChildren(
       h('p.q-index.mono', `Question ${String(s.qIndex + 1).padStart(2, '0')} / ${String(s.total).padStart(2, '0')}`),
       questionHead(s),
@@ -127,12 +130,14 @@ function question(s) {
       tiles(s, false));
     fitTiles();
     if (stopTimer) stopTimer();
-    const total = s.question.time * 1000;
-    stopTimer = countdown(s.remainingMs, (ms) => {
-      ring.firstChild.textContent = Math.ceil(ms / 1000);
-      ring.style.setProperty('--p', ms / total);
-      ring.classList.toggle('hurry', ms < 5000);
-    });
+    if (!noLimit) {
+      const total = s.question.time * 1000;
+      stopTimer = countdown(s.remainingMs, (ms) => {
+        ring.firstChild.textContent = Math.ceil(ms / 1000);
+        ring.style.setProperty('--p', ms / total);
+        ring.classList.toggle('hurry', ms < 5000);
+      });
+    }
   }
   $('#answered').textContent = `${s.answered}/${s.connectedCount}`;
 }

@@ -149,6 +149,7 @@
 }
 .timer-fill.hurry { background: var(--amber); box-shadow: 0 0 10px rgba(255, 181, 71, 0.8); }
 .timer-left { font-size: var(--step-1); font-weight: 700; min-width: 2ch; text-align: right; }
+.timer-row.unlimited { margin: 0 0 1rem; text-align: center; color: var(--cyan); font: 600 var(--step--1) / 1.2 var(--mono); }
 
 .answers {
   flex: 1;
@@ -157,7 +158,8 @@
   grid-template-columns: 1fr 1fr;
   grid-auto-rows: 1fr;
 }
-.answers.n2 { grid-template-columns: 1fr; }
+/* Only two choices (true/false, yes/no…): two compact rows centred together, not each stretched to half the screen. */
+.answers.n2 { grid-template-columns: 1fr; grid-auto-rows: minmax(0, auto); align-content: center; }
 .answers.n3 .answer:last-child { grid-column: 1 / -1; }
 
 .answer {

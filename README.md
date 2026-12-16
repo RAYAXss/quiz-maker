@@ -25,11 +25,12 @@ Hébergement sur Vercel, données dans Upstash Redis. Variables attendues :
 ## Fonctionnalités
 
 **Animateur**
-- Éditeur de quiz : 2 à 4 réponses par question, temps de 5 à 120 s, questions jusqu'à 300 caractères et réponses jusqu'à 120.
+- Éditeur de quiz : 2 à 4 réponses par question, temps de 5 à 120 s **ou illimité**, questions jusqu'à 300 caractères et réponses jusqu'à 120.
 - **Image de contexte** par question (photo, carte, schéma…) : affichée en **image de fond plein écran** derrière la question et les réponses, sur l'écran projeté comme sur les téléphones. Un dégradé sombre et des encadrés derrière le texte gardent la question lisible quelle que soit l'image. Les photos sont redimensionnées et compressées dans le navigateur avant l'envoi (une photo de 5 Mo pèse en général entre 50 et 300 Ko), 450 Ko maximum.
 - **Textes longs** : sur l'écran projeté, la taille du texte s'adapte pour que chaque réponse tienne dans sa case ; sur téléphone, les réponses longues passent en liste pleine largeur.
 - Écran de jeu : salle d'attente avec code géant et QR code, question avec chrono, correction avec la répartition des votes, classement, podium. On avance avec un bouton ou la barre d'espace. Un clic sur un pseudo retire le joueur.
 - La question se ferme d'elle-même quand tous les joueurs en ligne ont répondu, ou quand le temps est écoulé.
+- **Temps illimité** : en choisissant « Illimité » pour une question, elle reste ouverte tant que l'animateur ne clique pas sur « Afficher la correction » (utile pour une session de sensibilisation où l'on prend le temps d'échanger après chaque question). Les points ne dépendent alors plus de la vitesse de réponse.
 
 **Tableau de bord**
 - En direct : joueurs en ligne, parties en cours, pic de connexions, réponses reçues, scores par joueur.
