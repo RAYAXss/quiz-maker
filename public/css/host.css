@@ -238,7 +238,16 @@ body.has-bg .host-foot .hint, body.has-bg .host-foot > :first-child { text-shado
 .tile-text { flex: 1; min-width: 0; overflow-wrap: anywhere; hyphens: auto; text-wrap: pretty; }
 .tile-text.long { font-size: 0.85em; line-height: 1.22; }
 .tile-text.xlong { font-size: 0.72em; line-height: 1.25; }
-.tile.wrong { opacity: 0.22; filter: saturate(0.4); }
+/* Demoted, not faded out: a dark plate with light text, so it stays readable and the
+   host can explain why it was wrong, with a left border reminding which colour it was. */
+.tile.wrong {
+  opacity: 1;
+  filter: none;
+  background: var(--panel-2);
+  color: var(--text-2);
+  box-shadow: inset 4px 0 0 var(--opt);
+}
+.tile.wrong .tile-count { color: var(--text-3); }
 .tile.right { filter: drop-shadow(0 0 18px var(--opt)); }
 
 .tile-count {

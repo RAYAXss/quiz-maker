@@ -31,6 +31,8 @@ Hébergement sur Vercel, données dans Upstash Redis. Variables attendues :
 - Écran de jeu : salle d'attente avec code géant et QR code, question avec chrono, correction avec la répartition des votes, classement, podium. On avance avec un bouton ou la barre d'espace. Un clic sur un pseudo retire le joueur.
 - La question se ferme d'elle-même quand tous les joueurs en ligne ont répondu, ou quand le temps est écoulé.
 - **Temps illimité** : en choisissant « Illimité » pour une question, elle reste ouverte tant que l'animateur ne clique pas sur « Afficher la correction » (utile pour une session de sensibilisation où l'on prend le temps d'échanger après chaque question). Les points ne dépendent alors plus de la vitesse de réponse.
+- **Classement après chaque question, ou seulement à la fin** : option par quiz dans l'éditeur. Désactivée, seul le podium final s'affiche, sans classement intermédiaire entre les questions.
+- À la correction, les mauvaises réponses restent lisibles (fond sombre, bordure de couleur) au lieu de disparaître, pour pouvoir expliquer pourquoi elles sont fausses.
 
 **Tableau de bord**
 - En direct : joueurs en ligne, parties en cours, pic de connexions, réponses reçues, scores par joueur.
@@ -38,6 +40,7 @@ Hébergement sur Vercel, données dans Upstash Redis. Variables attendues :
 
 **Joueur**
 - Pseudo, réponses sur le téléphone, résultat et rang après chaque question.
+- On peut changer de réponse autant de fois qu'on veut tant que la question est ouverte : pas besoin de valider, seule la dernière réponse envoyée compte.
 - Recharger la page ou perdre le réseau ne fait pas perdre sa place.
 
 **Score** : 1000 points pour une bonne réponse instantanée, 500 au dernier moment.

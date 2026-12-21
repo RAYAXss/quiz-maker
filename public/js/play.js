@@ -1,4 +1,4 @@
-import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal, lengthClass, setBackdrop } from '/js/common.js';
+import { $, h, api, poll, countdown, LETTERS, fmtInt, ordinal, lengthClass, setBackdrop, toast } from '/js/common.js';
 
 const els = {
   join: $('#view-join'),
@@ -23,7 +23,6 @@ let me = null; // { id, token }
 let poller = null;
 let stopTimer = null;
 let shownKey = null;
-let sending = false;
 let knownStep = null; // step already on screen: the server answers « unchanged » cheaply
 let lastBeat = 0;
 let beatMs = 5000;
@@ -125,6 +124,8 @@ function message(view, title, text, extra) {
 
 let currentImage = null;
 
+// Picking an answer sends it right away; while the question is still open, tapping another
+// answer changes it, no need to "validate" first — only the final choice counts.
 function answerScreen(s) {
   currentImage = s.question.image || null;
   const noLimit = !s.question.time;
@@ -136,7 +137,11 @@ function answerScreen(s) {
   const grid = h('div', { class: `answers n${s.question.choices.length}${list}` });
   s.question.choices.forEach((text, i) => {
     grid.append(
-      h('button', { class: `answer opt-${i}`, type: 'button', onclick: () => send(s, i, grid) },
+      h('button', {
+        class: `answer opt-${i}${s.answered === i ? ' picked' : ''}`,
+        type: 'button',
+        onclick: () => send(s, i, grid),
+      },
         h('span.letter', LETTERS[i]),
         h('span', { class: `answer-text ${lengthClass(text, 50, 90)}` }, text))
     );
@@ -154,22 +159,19 @@ function answerScreen(s) {
     fill.classList.toggle('hurry', ms < 5000);
     left.textContent = String(Math.ceil(ms / 1000)).padStart(2, '0');
     // Time is up: the server closes the question; show it now rather than at the next change.
-    if (ms <= 0 && !sending) setTimeout(() => els.stage.contains(grid) && message('waiting', 'Temps écoulé', 'Correction en cours…'), 0);
+    if (ms <= 0) {
+      const pickedIndex = [...grid.children].findIndex((b) => b.classList.contains('picked'));
+      setTimeout(() => els.stage.contains(grid) && (pickedIndex >= 0 ? waitingAfterAnswer(pickedIndex) : message('waiting', 'Temps écoulé', 'Vous n’avez pas répondu à temps.')), 0);
+    }
   });
 }
 
 async function send(s, choice, grid) {
-  if (sending) return;
-  sending = true;
-  grid.querySelectorAll('button').forEach((b) => (b.disabled = true));
-  grid.children[choice].classList.add('picked');
+  grid.querySelectorAll('.answer').forEach((b, i) => b.classList.toggle('picked', i === choice));
   try {
     await api(`/api/games/${pin}/answer`, { method: 'POST', body: { ...me, qIndex: s.qIndex, choice } });
-    waitingAfterAnswer(choice);
   } catch (e) {
-    message('waiting', 'Réponse refusée', e.message);
-  } finally {
-    sending = false;
+    toast(e.message);
     poller?.now();
   }
 }
@@ -249,9 +251,13 @@ async function refresh() {
           h('p', 'Gardez un œil sur l’écran principal : le quiz commence bientôt.')));
       break;
     case 'question':
-      if (s.answered !== null) waitingAfterAnswer(s.answered);
-      else if (s.remainingMs !== null && s.remainingMs <= 0) message('waiting', 'Temps écoulé', 'Correction en cours…');
-      else answerScreen(s);
+      // While the question is open, keep showing the answers so the player can change their pick.
+      if (s.remainingMs !== null && s.remainingMs <= 0) {
+        if (s.answered !== null) waitingAfterAnswer(s.answered);
+        else message('waiting', 'Temps écoulé', 'Vous n’avez pas répondu à temps.');
+      } else {
+        answerScreen(s);
+      }
       break;
     case 'reveal':
     case 'leaderboard':

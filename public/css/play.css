@@ -182,7 +182,6 @@
 }
 .answer .letter { background: rgba(5, 10, 20, 0.85); color: var(--opt); }
 .answer:active { transform: scale(0.97); }
-.answer:disabled { opacity: 0.3; cursor: default; }
 .answer.picked { opacity: 1; filter: drop-shadow(0 0 12px var(--opt)); }
 .answer-text { overflow-wrap: anywhere; hyphens: auto; }
 .answer-text.long { font-size: 0.88em; line-height: 1.25; }
