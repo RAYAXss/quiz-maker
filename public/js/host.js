@@ -140,6 +140,11 @@ function question(s) {
     }
   }
   $('#answered').textContent = `${s.answered}/${s.connectedCount}`;
+  // The question stays open so players can still change their pick: tell the host when all are in.
+  const all = s.connectedCount > 0 && s.answered >= s.connectedCount;
+  const box = $('#answered').parentElement;
+  box.classList.toggle('all', all);
+  box.lastChild.textContent = all ? 'tout le monde a répondu' : 'réponses reçues';
 }
 
 function reveal(s) {
