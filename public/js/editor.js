@@ -4,7 +4,7 @@ const id = location.pathname.split('/').pop();
 const isNew = id === 'new';
 const TIMES = [5, 10, 15, 20, 30, 45, 60, 90, 120];
 
-let quiz = { title: '', description: '', questions: [] };
+let quiz = { title: '', description: '', showLeaderboard: true, questions: [] };
 let dirty = false;
 
 const blankQuestion = () => ({ text: '', choices: ['', '', '', ''], correct: 0, time: 20, image: null });
@@ -194,6 +194,7 @@ $('#add-q').addEventListener('click', () => {
 
 $('#title').addEventListener('input', (e) => { quiz.title = e.target.value; mark(); });
 $('#description').addEventListener('input', (e) => { quiz.description = e.target.value; mark(); });
+$('#show-leaderboard').addEventListener('change', (e) => { quiz.showLeaderboard = e.target.checked; mark(); });
 
 $('#editor').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -233,6 +234,7 @@ window.addEventListener('beforeunload', (e) => {
   }
   $('#title').value = quiz.title;
   $('#description').value = quiz.description || '';
+  $('#show-leaderboard').checked = quiz.showLeaderboard !== false;
   renderQuestions();
   if (isNew) $('#title').focus();
 })();

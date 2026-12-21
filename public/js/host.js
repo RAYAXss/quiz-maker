@@ -210,7 +210,9 @@ const NEXT_LABEL = { lobby: 'Lancer le quiz', question: 'Afficher la correction'
 function updateControls(s) {
   const last = s.qIndex + 1 >= s.total;
   nextBtn.hidden = s.state === 'ended';
-  nextBtn.textContent = s.state === 'leaderboard' ? (last ? 'Voir le podium' : 'Question suivante') : NEXT_LABEL[s.state] || '';
+  // With no per-question leaderboard, "reveal" leads straight to the next question (or the podium).
+  const skipsLeaderboard = s.state === 'reveal' && s.showLeaderboard === false;
+  nextBtn.textContent = s.state === 'leaderboard' || skipsLeaderboard ? (last ? 'Voir le podium' : 'Question suivante') : NEXT_LABEL[s.state] || '';
   nextBtn.disabled = busy || (s.state === 'lobby' && s.players.length === 0);
   $('#end').textContent = s.state === 'ended' ? 'Fermer la partie' : 'Terminer la partie';
   $('#hint').replaceChildren(

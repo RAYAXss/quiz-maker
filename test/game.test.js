@@ -65,8 +65,8 @@ test('full game: scoring, auto reveal, stats, ranking and saved result', async (
   assert.equal(host.qIndex, 0);
 
   clock.tick(2000);
-  await games.answer(pin, a.id, a.token, 0, 1);
-  await assert.rejects(games.answer(pin, a.id, a.token, 0, 0), /déjà/);
+  await games.answer(pin, a.id, a.token, 0, 0); // picks the wrong answer at first...
+  await games.answer(pin, a.id, a.token, 0, 1); // ...then changes their mind: allowed, and only the last pick counts
   await assert.rejects(games.answer(pin, a.id, 'bad-token', 0, 0), /kicked/);
   clock.tick(3000);
   await games.answer(pin, b.id, b.token, 0, 0); // last online player: reveals immediately
@@ -114,6 +114,32 @@ test('full game: scoring, auto reveal, stats, ranking and saved result', async (
   assert.equal((await games.overview()).live.length, 1);
   clock.tick(16 * 60 * 1000);
   assert.equal((await games.overview()).live.length, 0); // finished games leave the live list
+});
+
+test('a quiz with "showLeaderboard" off skips straight from the correction to the next question, and to the podium at the end', async () => {
+  const { games, store } = setup();
+  const quiz = await store.saveQuiz(null, { ...QUIZ, showLeaderboard: false });
+  assert.equal(quiz.showLeaderboard, false);
+  const { pin } = await games.create(quiz);
+  await games.join(pin, 'Alice');
+
+  await games.advance(pin); // -> question 1
+  await games.advance(pin); // -> reveal
+  let host = await games.hostView(pin);
+  assert.equal(host.state, 'reveal');
+  assert.equal(host.showLeaderboard, false);
+
+  await games.advance(pin, { expectStep: host.step }); // no intermediate leaderboard: straight to question 2
+  host = await games.hostView(pin);
+  assert.equal(host.state, 'question');
+  assert.equal(host.qIndex, 1);
+
+  await games.advance(pin, { expectStep: host.step }); // -> reveal
+  host = await games.hostView(pin);
+  await games.advance(pin, { expectStep: host.step }); // last question: straight to the final podium
+  host = await games.hostView(pin);
+  assert.equal(host.state, 'ended');
+  assert.ok(host.ranking);
 });
 
 test('kicked players are told so, and the dashboard counts live games', async () => {
