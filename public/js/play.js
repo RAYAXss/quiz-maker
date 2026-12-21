@@ -96,8 +96,6 @@ function leave(view, title, text) {
   message(view, title, text, h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie'));
 }
 
-let finalStats = null; // the end screen's figures, kept for the "session closed" screen
-
 /** The host closed the session (or it expired): say so, and keep the player's final result. */
 function sessionClosed() {
   poller?.stop();
@@ -107,12 +105,6 @@ function sessionClosed() {
       h('p.lobby-tag', h('span.pulse.off', { 'aria-hidden': 'true' }), 'Session fermée'),
       h('h2', 'Merci d’avoir participé'),
       h('p', 'L’animateur a fermé la session. Vous pouvez fermer cette page.'),
-      finalStats
-        ? h('dl.final-stats',
-            h('div', h('dt', 'Classement'), h('dd.mono', finalStats.rank ? ordinal(finalStats.rank) : '–')),
-            h('div', h('dt', 'Score'), h('dd.mono', fmtInt(finalStats.score))),
-            h('div', h('dt', 'Bonnes réponses'), h('dd.mono', `${finalStats.correct}/${finalStats.total}`)))
-        : null,
       h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie')));
 }
 
@@ -250,11 +242,13 @@ function endScreen(s) {
   render(podium ? 'good' : 'ended',
     h('div.msg',
       h('p.final-rank.mono', s.rank ? ordinal(s.rank) : '–'),
-      h('h2', podium ? 'Sur le podium' : 'Partie terminée'),
+      h('p.lobby-tag', h('span.pulse.off', { 'aria-hidden': 'true' }), 'Session terminée'),
+      h('h2', podium ? 'Sur le podium' : 'Merci d’avoir participé'),
       h('dl.final-stats',
         h('div', h('dt', 'Score'), h('dd.mono', fmtInt(s.score))),
         h('div', h('dt', 'Bonnes réponses'), h('dd.mono', `${s.correct}/${s.total}`)),
         h('div', h('dt', 'Joueurs'), h('dd.mono', fmtInt(s.playerCount)))),
+      h('p.end-note', 'Vous pouvez fermer cette page.'),
       h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie')));
 }
 
@@ -273,8 +267,7 @@ async function refresh() {
   }
 
   // Poll less during the correction (the leaderboard that follows changes nothing on the phone) and in the lobby.
-  // After the end, a slow check is enough: it only waits for the host to close the session.
-  const pace = (state) => (state === 'ended' ? 5000 : state === 'reveal' ? 2000 : state === 'lobby' ? 1500 : 1000);
+  const pace = (state) => (state === 'reveal' ? 2000 : state === 'lobby' ? 1500 : 1000);
   if (s.unchanged) return pace(lastState);
   lastState = s.state;
   knownStep = s.step;
@@ -314,7 +307,9 @@ async function refresh() {
       resultScreen(s);
       break;
     case 'ended':
-      finalStats = { rank: s.rank, score: s.score, correct: s.correct, total: s.total };
+      // The game is over: stop asking the server (no Upstash use after the end).
+      poller?.stop();
+      localStorage.removeItem(sessionKey(pin));
       endScreen(s);
       break;
   }

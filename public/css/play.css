@@ -277,3 +277,5 @@ body.has-bg .stage.asking { justify-content: flex-end; }
   .answer.picked { animation: none; }
   .pick-badge { transition: none; }
 }
+
+.end-note { margin-top: 1.25rem !important; font-size: var(--step--1) !important; }

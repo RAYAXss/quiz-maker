@@ -41,7 +41,7 @@ Hébergement sur Vercel, données dans Upstash Redis. Variables attendues :
 **Joueur**
 - Pseudo, réponses sur le téléphone, résultat et rang après chaque question.
 - La réponse choisie est clairement mise en avant (contour blanc, coche, les autres s'estompent) et une ligne confirme « Réponse B enregistrée ».
-- Quand l'animateur ferme la session, les téléphones affichent « Session fermée » avec le résultat final du joueur.
+- En fin de partie, le téléphone affiche « Session terminée · Merci d'avoir participé » avec le classement et le score final, puis arrête d'interroger le serveur (aucune consommation Upstash après la fin).
 - On peut changer de réponse autant de fois qu'on veut tant que la question est ouverte : pas besoin de valider, seule la dernière réponse envoyée compte.
 - Recharger la page ou perdre le réseau ne fait pas perdre sa place.
 
