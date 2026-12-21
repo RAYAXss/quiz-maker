@@ -96,6 +96,18 @@ function leave(view, title, text) {
   message(view, title, text, h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie'));
 }
 
+/** The host closed the session (or it expired): say so, and keep the player's final result. */
+function sessionClosed() {
+  poller?.stop();
+  localStorage.removeItem(sessionKey(pin));
+  render('ended',
+    h('div.msg',
+      h('p.lobby-tag', h('span.pulse.off', { 'aria-hidden': 'true' }), 'Session fermée'),
+      h('h2', 'Merci d’avoir participé'),
+      h('p', 'L’animateur a fermé la session. Vous pouvez fermer cette page.'),
+      h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie')));
+}
+
 els.pin.addEventListener('input', () => {
   els.pin.value = els.pin.value.replace(/\D/g, '').slice(0, 6);
 });
@@ -134,16 +146,21 @@ function answerScreen(s) {
   // Long answers do not fit a 2×2 grid on a phone: switch to a full-width list.
   const longest = Math.max(...s.question.choices.map((c) => [...c].length));
   const list = longest > 28 ? ' list' : '';
-  const grid = h('div', { class: `answers n${s.question.choices.length}${list}` });
+  const picked = s.answered !== null && s.answered !== undefined;
+  const grid = h('div', { class: `answers n${s.question.choices.length}${list}${picked ? ' has-pick' : ''}` });
+  const status = h('p.pick-status', { role: 'status', 'aria-live': 'polite' });
+  if (picked) pickStatus(status, s.answered, 'saved');
   s.question.choices.forEach((text, i) => {
     grid.append(
       h('button', {
         class: `answer opt-${i}${s.answered === i ? ' picked' : ''}`,
         type: 'button',
-        onclick: () => send(s, i, grid),
+        'aria-pressed': String(s.answered === i),
+        onclick: () => send(s, i, grid, status),
       },
         h('span.letter', LETTERS[i]),
-        h('span', { class: `answer-text ${lengthClass(text, 50, 90)}` }, text))
+        h('span', { class: `answer-text ${lengthClass(text, 50, 90)}` }, text),
+        h('span.pick-badge', { 'aria-hidden': 'true' }, '✓'))
     );
   });
   render('asking',
@@ -151,7 +168,8 @@ function answerScreen(s) {
     noLimit
       ? h('p.timer-row.unlimited', '∞ Pas de limite de temps')
       : h('div.timer-row', h('div.timer', { role: 'timer', 'aria-label': 'Temps restant' }, fill), left),
-    grid);
+    grid,
+    status);
   if (noLimit) return;
   const total = s.question.time * 1000;
   stopTimer = countdown(s.remainingMs, (ms) => {
@@ -166,10 +184,33 @@ function answerScreen(s) {
   });
 }
 
-async function send(s, choice, grid) {
-  grid.querySelectorAll('.answer').forEach((b, i) => b.classList.toggle('picked', i === choice));
+/** Line under the answers saying which one is selected, and that it is already sent. */
+function pickStatus(el, choice, phase) {
+  el.className = `pick-status ${phase}`;
+  el.replaceChildren(
+    phase === 'sending' ? 'Envoi de la réponse ' : 'Réponse ',
+    h('strong', { class: `opt-${choice}` }, LETTERS[choice]),
+    phase === 'sending' ? '…' : ' enregistrée · touchez une autre réponse pour changer'
+  );
+}
+
+let sendSeq = 0;
+async function send(s, choice, grid, status) {
+  grid.classList.add('has-pick');
+  grid.querySelectorAll('.answer').forEach((b, i) => {
+    const on = i === choice;
+    b.setAttribute('aria-pressed', String(on));
+    // Restart the "pop" animation even when re-tapping the same answer.
+    b.classList.remove('picked');
+    if (on) void b.offsetWidth;
+    b.classList.toggle('picked', on);
+  });
+  navigator.vibrate?.(15);
+  const seq = ++sendSeq;
+  pickStatus(status, choice, 'sending');
   try {
     await api(`/api/games/${pin}/answer`, { method: 'POST', body: { ...me, qIndex: s.qIndex, choice } });
+    if (seq === sendSeq) pickStatus(status, choice, 'saved'); // a later tap supersedes this one
   } catch (e) {
     toast(e.message);
     poller?.now();
@@ -201,11 +242,13 @@ function endScreen(s) {
   render(podium ? 'good' : 'ended',
     h('div.msg',
       h('p.final-rank.mono', s.rank ? ordinal(s.rank) : '–'),
-      h('h2', podium ? 'Sur le podium' : 'Partie terminée'),
+      h('p.lobby-tag', h('span.pulse.off', { 'aria-hidden': 'true' }), 'Session terminée'),
+      h('h2', podium ? 'Sur le podium' : 'Merci d’avoir participé'),
       h('dl.final-stats',
         h('div', h('dt', 'Score'), h('dd.mono', fmtInt(s.score))),
         h('div', h('dt', 'Bonnes réponses'), h('dd.mono', `${s.correct}/${s.total}`)),
         h('div', h('dt', 'Joueurs'), h('dd.mono', fmtInt(s.playerCount)))),
+      h('p.end-note', 'Vous pouvez fermer cette page.'),
       h('a.btn.secondary', { href: '/' }, 'Rejoindre une autre partie')));
 }
 
@@ -219,7 +262,7 @@ async function refresh() {
     if (beat) lastBeat = Date.now();
   } catch (e) {
     if (e.status === 403) return leave('ended', 'Vous avez été retiré', 'L’animateur vous a retiré de cette partie.');
-    if (e.status === 410) return leave('ended', 'Partie fermée', 'Cette partie n’existe plus.');
+    if (e.status === 410) return sessionClosed();
     throw e;
   }
 
@@ -264,6 +307,7 @@ async function refresh() {
       resultScreen(s);
       break;
     case 'ended':
+      // The game is over: stop asking the server (no Upstash use after the end).
       poller?.stop();
       localStorage.removeItem(sessionKey(pin));
       endScreen(s);

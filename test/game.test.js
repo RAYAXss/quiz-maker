@@ -69,7 +69,11 @@ test('full game: scoring, auto reveal, stats, ranking and saved result', async (
   await games.answer(pin, a.id, a.token, 0, 1); // ...then changes their mind: allowed, and only the last pick counts
   await assert.rejects(games.answer(pin, a.id, 'bad-token', 0, 0), /kicked/);
   clock.tick(3000);
-  await games.answer(pin, b.id, b.token, 0, 0); // last online player: reveals immediately
+  await games.answer(pin, b.id, b.token, 0, 0);
+  host = await games.hostView(pin);
+  assert.equal(host.state, 'question', 'everyone answered, but the question stays open: players may still change');
+  assert.equal(host.answered, 2);
+  await games.advance(pin, { expectStep: host.step }); // the host shows the correction
 
   host = await games.hostView(pin);
   assert.equal(host.state, 'reveal');

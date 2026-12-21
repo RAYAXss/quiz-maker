@@ -203,6 +203,7 @@ body.has-bg .host-foot .hint, body.has-bg .host-foot > :first-child { text-shado
 .clock-num { font-size: clamp(1.8rem, 3.8vw, 3rem); font-weight: 700; }
 .answered { display: grid; text-align: center; color: var(--text-2); font-size: var(--step--1); }
 .answered .mono { font-size: clamp(1.8rem, 3.8vw, 3rem); font-weight: 700; color: var(--text); line-height: 1.1; }
+.answered.all, .answered.all .mono { color: var(--good); }
 
 .tiles {
   list-style: none;
